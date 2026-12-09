@@ -109,7 +109,7 @@ def main():
             t = st['t0'].replace(minute=0)
             while t <= st['t1']:
                 o = ob.get(t.strftime('%Y-%m-%dT%H:00'), {})
-                hrs.append((t, (o.get('695851') or {}).get('ws'), (o.get('695851') or {}).get('gust'), (o.get('22483') or {}).get('hs')))
+                hrs.append((t, (o.get('695851') or {}).get('ws'), (o.get('695851') or {}).get('gust'), (o.get('22483') or {}).get('hs'), (o.get('22189') or {}).get('ws')))
                 t += dt.timedelta(hours=1)
             have = [h for h in hrs if h[1] is not None or h[3] is not None]
             if not have:
@@ -120,9 +120,11 @@ def main():
             hs_max = max([h[3] for h in have if h[3] is not None], default=None)
             over8 = sum(1 for h in have if h[1] is not None and h[1] > 8.0)
             overhs = sum(1 for h in have if h[3] is not None and h[3] > HS_MAX)
+            off = [h[4] for h in have if h[4] is not None]
             ev.append(dict(cs=cs, nm=s['nm'], fac=st['fac'], t0=st['t0'].strftime('%Y-%m-%dT%H:%M'), h=round(st['h'], 1),
                            start_ws=start[1], start_hs=start[3], night=not (DAY0 <= start[0].hour < DAY1),
-                           ok_bstation=j['bstation'], ok_japan=j['japan'], ws_max=ws_max, hs_max=hs_max, h_over8=over8, h_overhs=overhs))
+                           ok_bstation=j['bstation'], ok_japan=j['japan'], ws_max=ws_max, hs_max=hs_max, h_over8=over8, h_overhs=overhs,
+                           off_start=off[min(1, len(off) - 1)] if off else None, off_max=max(off) if off else None))
     n = len(ev)
     summ = dict(n=n, period=[t_lo, t_hi], suppliers=len(sup),
                 start_ok_bstation=sum(e['ok_bstation'] for e in ev), start_ok_japan=sum(e['ok_japan'] for e in ev),
@@ -131,6 +133,11 @@ def main():
                 start_hs_gt1=sum(1 for e in ev if e['start_hs'] is not None and e['start_hs'] > 1.0),
                 with_over8=sum(1 for e in ev if e['h_over8']), with_overhs=sum(1 for e in ev if e['h_overhs']),
                 hours=round(sum(e['h'] for e in ev), 1),
+                # 같은 시각 외해 울산 해양기상부이(22189) 바람 — 정박지 바람은 항내(하한)와 외해(상한 쪽) 사이 어딘가
+                off_n=sum(1 for e in ev if e['off_max'] is not None),
+                har_max_gt={str(l): sum(1 for e in ev if e['ws_max'] is not None and e['ws_max'] > l) for l in (5, 8, 10, 12)},
+                off_max_gt={str(l): sum(1 for e in ev if e['off_max'] is not None and e['off_max'] > l) for l in (5, 8, 10, 12)},
+                off_start_gt={str(l): sum(1 for e in ev if e['off_start'] is not None and e['off_start'] > l) for l in (5, 8, 10, 12)},
                 ws_start_q=_q([e['start_ws'] for e in ev]), hs_start_q=_q([e['start_hs'] for e in ev]),
                 ws_max_q=_q([e['ws_max'] for e in ev]), hs_max_q=_q([e['hs_max'] for e in ev]))
     out = dict(made=S.now_kst().isoformat(timespec='minutes'), summary=summ,

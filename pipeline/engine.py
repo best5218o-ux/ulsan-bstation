@@ -25,6 +25,7 @@ import motion
 #   BSTATION_RULE = jp12(기본, ① 또는 ②) | jp1(①만)
 #   BSTATION_SKILLED = 1 이면 숙련 주간 8m/s 접현 적용
 #   BSTATION_LIM_SURGE / BSTATION_LIM_SWAY = 사업자 허용치(m)
+#   BSTATION_OP_WS / BSTATION_OP_HS = 사업자가 승인받은 이송 중지 풍속·파고(새 기준을 만들지 않고 사업자 기준을 정박지 실측으로 지킴)
 #   BSTATION_LIMITS = "사업자:1.0/0.75,선사SMS:0.8/0.6" 처럼 여러 주체의 허용치(앞뒤/옆) — 가장 작은 값으로 판정
 #   ②는 실측 상대동요(h['mo_meas'])로만 판정한다. 자체 모델(motion.py)은 資料2 기준 사례(PCTC 6m/s·1.0m, 1.54m)를
 #   0.025m로 계산해 검증에 실패했다 — 판정·경고에 쓰지 않고 「미검증 참고」로만 표시.
@@ -37,9 +38,10 @@ LIMITS = {'사업자': (LIM_SURGE, LIM_SWAY)}
 for _it in filter(None, _os.environ.get('BSTATION_LIMITS', '').split(',')):
     _n, _v = _it.split(':'); _a, _b = _v.split('/'); LIMITS[_n.strip()] = (float(_a), float(_b))
 LIM_SURGE = min(v[0] for v in LIMITS.values()); LIM_SWAY = min(v[1] for v in LIMITS.values())
-WS_CONTACT, WS_CONTACT_SKILLED, WS_1 = 5.0, 8.0, 5.0
+WS_CONTACT, WS_CONTACT_SKILLED = 5.0, 8.0
+WS_1 = float(_os.environ.get('BSTATION_OP_WS', 5.0))   # 사업자 자체안전관리계획의 이송 중지 풍속(없으면 일본 ① 5m/s를 참고값으로)
 ROPE_THIN = _os.environ.get('BSTATION_ROPE_THIN', '0') == '1'   # ※2 계류삭 48mm 미만·8본 이상이면 ① 파고 0.5m
-HS_1 = 0.5 if ROPE_THIN else 1.0
+HS_1 = 0.5 if ROPE_THIN else float(_os.environ.get('BSTATION_OP_HS', 1.0))   # 사업자 이송 중지 파고
 WS_UNBERTH, HS_UNBERTH = 12.0, 1.0   # 이현 조건(같은 표)
 C2_MAX = _os.environ.get('BSTATION_C2_MAX', 'contact')   # contact = 資料3-1(접현 조건까지) | unberth = 옛 해석(참고용)
 STORM_WS, STORM_HS = 14.0, 3.0      # 풍랑주의보 해상 기준(풍속 14m/s·유의파고 3m) — 특보 자료가 늦어도 이 이상은 금지
@@ -135,7 +137,7 @@ def classify(h, case, started=False, phase=None, rule=None, skilled=None):
     if not (c1 or c2):
         why = []
         if ws > WS_1:
-            why.append(f'풍속 {ws:.1f}m/s > 5')
+            why.append(f'풍속 {ws:.1f}m/s > {WS_1:g}')
         if hs > HS_MAX:
             why.append(f'파고 {hs:.1f}m > 1.0')
         if hw is not None and hs <= HS_MAX:
