@@ -397,7 +397,10 @@ function renderNation(){
       for(const L of ['0','1','2','3','4','5']){const x=B.leads[L];if(!x)continue;const best=Math.min(...Object.keys(lab).map(k=>x[k].rmse));
         h+=`<tr><td>${L}일</td>${Object.keys(lab).map(k=>`<td style="white-space:nowrap${x[k].rmse==best?';font-weight:700':''}">${x[k].rmse} <span class="mu">· ${x[k].cost} (${x[k].miss}/${x[k].fa})</span></td>`).join('')}<td style="white-space:nowrap">${P[L]?`<span class="tag ${P[L].point=='pooled'?'tag-h':'tag-o'}">점 ${P[L].point=='pooled'?'전국':'현행'}</span> <span class="tag ${P[L].decision=='pooled'?'tag-h':'tag-o'}">판정 ${P[L].decision=='pooled'?'전국':'현행'}</span>`:'—'}</td></tr>`}
       h+='</table></div>'}
-    h+=`</div><div class="note">2026-12-09 첫 결과 기준 결론 ① 파고: 전국 통합이 6개 선행일 모두에서 울산 단독·기준선보다 정확했습니다. 위험 놓침(실제 1.0m 초과인데 허용)이 선행 0일 32→8시간, 3일 46→19시간으로 줄었습니다 — 울산 단독 학습으로는 넘지 못한 파고 벽을 다른 해역의 사례가 넘게 해 줬습니다. ② 바람: 울산 단독 대비 RMSE 2~5% 추가 개선. ③ 울산을 아예 빼고 학습한 모델은 편향(+0.2~0.3m, +1m/s)이 커서 그대로는 못 씁니다 — 처음 가는 항만도 몇 주 실측으로 지점 편차만 잡으면 된다는 뜻이며, 이것이 다른 항만 확산의 조건입니다.</div>`;
+    {const W=R.wave.leads,Vn=R.wind.leads,Ls=Object.keys(W);const win=Ls.filter(L=>W[L].pooled.rmse<Math.min(W[L].op.rmse,W[L].local.rmse)).length;
+      const mo=Ls.reduce((a,L)=>a+W[L].op.miss,0),mp=Ls.reduce((a,L)=>a+W[L].pooled.miss,0);
+      const vr=Ls.map(L=>Math.round((Vn[L].pooled.rmse/Vn[L].local.rmse-1)*100));const zb=Ls.map(L=>W[L].zero.bias).filter(x=>x!=null);
+      h+=`</div><div class="note">이번 결과(${R.made.slice(0,16).replace('T',' ')}) ① 파고: 전국 통합이 ${Ls.length}개 선행일 중 ${win}개에서 기준선·울산 단독보다 정확했고, 위험 놓침(실제 1.0m 초과인데 허용) 합계가 ${mo} → ${mp}시간(${Math.round((mp/mo-1)*100)}%)으로 줄었습니다 — 큰 파고는 울산 한 곳 100일엔 드물지만 전국에는 많습니다. ② 바람: 울산 단독 대비 RMSE ${Math.min(...vr)}~${Math.max(...vr)}%. ③ 울산을 뺀 모델은 파고를 평균 ${zb.length?'+'+(zb.reduce((a,b)=>a+b,0)/zb.length).toFixed(2)+'m':'—'} 높게 잡아 그대로는 못 씁니다 — 새 항만도 몇 주 실측으로 지점 편차만 잡으면 전국 모델을 쓸 수 있다는 뜻이고, 다른 항만 확산의 조건입니다. 운영 채택은 위 표의 게이트(점 3%·판정 5%)가 매주 다시 정합니다.</div>`}
     $('hybnation').innerHTML=h};
   if(NATREP)return go(NATREP);
   fetch('data/train/nation_report.json?'+Date.now()).then(r=>r.ok?r.json():null).then(R=>{if(R&&R.wave){NATREP=R;go(R)}}).catch(()=>{});
