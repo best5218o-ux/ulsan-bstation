@@ -105,14 +105,24 @@ def main(collect_budget_min=150):
     n_days = (dt.datetime.fromisoformat(end) - dt.datetime.fromisoformat(start)).days
     weeks = max(6, min(52, (n_days - 70) // 7))
     rep = dict(made=S.now_kst().isoformat(timespec='minutes'), period=[start, end], weeks=weeks, stations=meta)
+    import fairval as FV
+    fv = dict(made=None, period=[start, end], note='장기 자료 공정 기준선 검증 — 결정 구간(앞 절반)에서 고르고 보고 구간(뒤 절반)만 보고')
     for var in ('wave', 'wind'):
         B = H.backtest(var, weeks=weeks)
         leads = {}
+        fv[var] = FV.run(var, {L: R['_series'] for L, R in B['leads'].items() if '_series' in R})
+        fv[var + '_full'] = FV.run(var, None)
         for L, R in B['leads'].items():
             sea, mon = seasonal(R.pop('_series'), B['thr'])
             leads[L] = dict(op=R['op'], point=R['point'], decision=R['decision'], dnv=R.get('dnv'), seasons=sea, months=mon)
         rep[var] = dict(thr=B['thr'], leads=leads)
         print(var, {L: (v['op'].get('rmse'), v['point'].get('rmse'), v['op'].get('miss'), v['decision'].get('miss')) for L, v in leads.items()}, flush=True)
+    try:
+        fv['opsim'] = FV.opsim()
+    except Exception as e:  # noqa: BLE001
+        fv['opsim'] = dict(err=str(e))
+    fv['made'] = S.now_kst().isoformat(timespec='minutes')
+    json.dump(fv, open(os.path.join(TR, 'fairval_long.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
     try:
         rep['represent'] = represent(meta, start, end)
     except Exception as e:  # noqa: BLE001

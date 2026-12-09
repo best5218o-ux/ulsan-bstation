@@ -66,9 +66,11 @@ def run(var, weeks=6, leads=(0, 1, 2, 3, 4, 5), other_cap=80000, seed=0):
         P = {k: np.full(nT, np.nan) for k in ('op', 'local', 'pooled', 'pooled_cal', 'zero')}
         for wk in range(weeks, 0, -1):
             t1 = last + 1 - (wk - 1) * 168; t0 = t1 - 168
-            tr_idx = np.arange(0, t0); te_idx = np.arange(t0, t1)
-            clim = np.nanmean(X[:, base_m, L, :t0], 1)
-            bias = np.array([np.nanmean(Y[s, :t0] - X[s, base_m, L, :t0]) if np.sum(~np.isnan(Y[s, :t0] - X[s, base_m, L, :t0])) > 48 else np.nan for s in range(len(sts))])
+            # 선행 L일 예보가 발표되는 시점(시험 주 첫 시각 − 24(L+1)시간)까지 들어온 실측만 쓴다 — 선행시간 안 정보 누출 차단
+            tc = t0 - 24 * (L + 1)
+            tr_idx = np.arange(0, tc); te_idx = np.arange(t0, t1)
+            clim = np.nanmean(X[:, base_m, L, :tc], 1)
+            bias = np.array([np.nanmean(Y[s, :tc] - X[s, base_m, L, :tc]) if np.sum(~np.isnan(Y[s, :tc] - X[s, base_m, L, :tc])) > 48 else np.nan for s in range(len(sts))])
             bias_zero = bias.copy(); bias_zero[tgt] = np.nan
             # 학습 행 구성
             def rows(stations, bias_vec):

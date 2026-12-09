@@ -162,13 +162,28 @@ def hybrid_models(now):
     return _HYB
 
 
+def fairval_champion():
+    """공정 기준선 검증(fairval) 결과로 정한 운영 방식: 하이브리드(ML)는 「결정 구간에서 채택 + 보고 구간 95% 신뢰구간이 0보다 확실히 좋음」일 때만 켠다.
+    그 밖에는 단순 규칙이 챔피언(파고 = 운영 기준선 MFWAM×0.92, 바람 = DNV α 계획 여유) — ML은 그림자 운영(표시만)."""
+    fv = jload(os.path.join(ROOT, 'ops', 'data', 'train', 'fairval_report.json'), {})
+    out = {}
+    for var in ('wave', 'wind'):
+        for L, R in ((fv.get(var) or {}).get('leads') or {}).items():
+            ad = R.get('adopt') or {}; bt = R.get('boot_report') or {}
+            dec = ad.get('decision') == 'hyb' and ((bt.get('decision') or {}).get('cost') or [0, 0])[1] < 0
+            pt = ad.get('point') == 'hyb' and ((bt.get('point') or {}).get('rmse') or [0, 0])[1] < 0
+            out.setdefault(var, {})[L] = dict(decision='hybrid' if dec else 'op', point='hybrid' if pt else 'op',
+                                              baseline=ad.get('decision_baseline'))
+    return out
+
+
 def apply_hybrid(rows, base, mm, sea, now, mmst=None):
     H = hybrid_models(now)
     NM = nation_models() if mmst else None
-    npl = (NM or {}).get('plan') or {}
+    npl = {}          # 전국 통합 모델도 공정 기준선 검증 전까지 그림자 운영(표시만)
     nat_used = dict(wave=0, wind=0)
     rep = H.get('report') or {}
-    plan = rep.get('plan') or {}
+    plan = fairval_champion() or {}
     nud = rep.get('nudge') or {}
     if not mm or not H.get('wave') or not H.get('wind'):
         return dict(on=False, msg=H.get('err', '학습 자료 없음'))
@@ -199,8 +214,6 @@ def apply_hybrid(rows, base, mm, sea, now, mmst=None):
             d = E.parse_t(h['t'])
             for var, key in (('wave', '_bw'), ('wind', '_bv')):
                 pl = (npl.get(var) or {}).get(str(L), {})
-                if pl.get('point') != 'pooled' and pl.get('decision') != 'pooled':
-                    continue
                 try:
                     q = nation_point(NM, var, L, o2, d.hour)
                 except Exception as e:  # noqa: BLE001  — 전국 모델 오류는 운영을 멈추지 않는다(기존 방식 유지)
@@ -272,7 +285,7 @@ def apply_hybrid(rows, base, mm, sea, now, mmst=None):
         n_used += 1
     for h in rows:
         h.pop('_bw', None); h.pop('_bw_off', None); h.pop('_bv', None); h.pop('_nat_wave', None); h.pop('_nat_wind', None)
-    return dict(on=True, hours=n_used, train_sec=H.get('sec'),
+    return dict(on=True, hours=n_used, train_sec=H.get('sec'), champion=plan,
                 nation=dict(on=bool(NM), used=nat_used, err=_NAT.get('err'), plan=npl) if (NM or _NAT.get('err')) else dict(on=False),
                 nudge=dict(wave=dict(e0=round(ew, 2) if ew is not None else None, tau=tau_w),
                                                                          wind=dict(e0=round(ev, 2) if ev is not None else None, tau=tau_v)))
@@ -479,6 +492,7 @@ def main():
         cur_row['cur_obs'] = hfn
     E.add_motion([cur_row])
     verdict = {c: dict(zip(('code', 'why'), E.classify(cur_row, c))) for c in E.CASE_KEYS}
+    verdict_p2 = {c: dict(zip(('code', 'why'), E.classify(cur_row, c, phase=2))) for c in E.CASE_KEYS}   # 2단계 가설(검증 선종) 참고용
 
     # ── 정박지 점유·실제 선수방향 동요(AIS) ─────────────────────
     ships = []
@@ -638,23 +652,49 @@ def main():
 
     live = dict(
         generated=now.isoformat(timespec='seconds'), run_sec=round(time.time() - t0, 1), health=health, version='B-STATION ops 3.0', cadence_min=5,
-        site=S.SITE, thresholds=dict(ws_cont=E.WS_CONT, ws_night=E.WS_NIGHT, hs=E.HS_MAX, vis=E.VIS_MIN, surge=1.0, sway=0.75, day=[E.DAY0, E.DAY1]),
+        site=S.SITE, thresholds=dict(phase=E.PHASE, ws_cont=E.WS_CONT, ws_night=E.WS_NIGHT, hs=E.HS_MAX, vis=E.VIS_MIN, surge=1.0, sway=0.75, day=[E.DAY0, E.DAY1], phase2=dict(ws_cont=E.WS_P2_CONT, ws_night=E.WS_P2_NIGHT, note='2단계 가설: 사업자 개별 안전평가로 검증된 선종만 — 콘솔 참고 표시')),
         cases=E.CASE_LABEL, status=status, warn=warn, obs=sea, dt=(res.get('dt') or [])[-6:], buoy_series=res.get('buoy') or [], obs_used=obs_used,
-        now=dict(row=cur_row, verdict=verdict, real_heading=real_heading), rows=rows, validation=val, verification=verification,
+        now=dict(row=cur_row, verdict=verdict, verdict_p2=verdict_p2, real_heading=real_heading), rows=rows, validation=val, verification=verification,
         currents={k: dict(name=v['name'], lat=v['lat'], lon=v['lon']) for k, v in cur.items()}, hf=res.get('hf'),
         rww3=rww3 or None, hybrid=dict(state=hyb, report=_report_lite(HY_REPORT_CACHE())), sfc=(res.get('sfc') or [])[-6:], grid=(res.get('grid') or [])[-6:],
         ships=ships, occupancy=occ, anchor_stays=stay_sum, heading_check=head_sum, sts=dict(now=pairs_now, events=events[:50], summary=ST.summary(events), history=dict(made=_sh.get('made'), summary=_sh.get('summary'), n_sup=len(_sh.get('suppliers', [])), recent=(_sh.get('events') or [])[-8:])) ,
-        ens=ens_out, sim=sim_block(rows, base, ensd, now), alerts=al[:20], push_sent=sent, anchors=ANCH, vil_base=(res.get('vil') or {}).get('base'))
+        ens=ens_out, availability=avail_summary(jload(os.path.join(ARC, 'avail.json'), {}), status), sim=sim_block(rows, base, ensd, now), alerts=al[:20], push_sent=sent, anchors=ANCH, vil_base=(res.get('vil') or {}).get('base'))
     jsave(os.path.join(OUT, 'live.json'), live)
 
     runs = jload(os.path.join(ARC, 'runs.json'), [])
     runs.insert(0, dict(t=now.isoformat(timespec='minutes'), sec=live['run_sec'], health=health, ok=sum(s['ok'] for s in status), total=len(status),
                         v={c: verdict[c]['code'] for c in E.CASE_KEYS}, hs=cur_row.get('hs'), ws=cur_row.get('ws'), warn=warn.get('active'), sts=len(pairs_now)))
     jsave(os.path.join(ARC, 'runs.json'), runs[:2000])
+    # 수집원별 하루 가용률(새로 받음·캐시 유효·지연 대체·실패) — 본문 「가용률」의 원자료
+    av = jload(os.path.join(ARC, 'avail.json'), {})
+    day = now.strftime('%Y-%m-%d')
+    for st in status:
+        c = av.setdefault(day, {}).setdefault(st['key'], [0, 0, 0, 0])
+        k = 2 if not st['ok'] else (1 if st.get('stale_min') is not None else 0)
+        c[k] += 1; c[3] += 1
+    for d in sorted(av)[:-45]:
+        av.pop(d)
+    jsave(os.path.join(ARC, 'avail.json'), av)
     print(json.dumps(dict(t=live['generated'], health=health, sec=live['run_sec'], ok=f"{sum(s['ok'] for s in status)}/{len(status)}",
                           now=verdict[ck]['code'], corr=[corr['method'], round(corr['f'], 3)], q95=q95, ens=bool(ens_out), sts=len(pairs_now),
                           win=first_win, p6=p6, alerts=len(new_alerts)), ensure_ascii=False))
     return live
+
+
+def avail_summary(av, status):
+    """최근 30일 수집원별 가용률: 정상(새로 받음+캐시 유효) / 지연 대체 / 실패 비율."""
+    days = sorted(av)[-30:]
+    out = {}
+    for st in status:
+        k = st['key']; a = [0, 0, 0, 0]
+        for d in days:
+            for i, v in enumerate(av[d].get(k, [0, 0, 0, 0])):
+                a[i] += v
+        if a[3]:
+            out[k] = dict(src=st['src'], n=a[3], ok=round(a[0] / a[3], 4), stale=round(a[1] / a[3], 4), fail=round(a[2] / a[3], 4))
+    tot = [sum(v[i] for d in days for v in av[d].values()) for i in range(4)]
+    return dict(days=len(days), since=days[0] if days else None, by_src=out,
+                all=dict(ok=round(tot[0] / tot[3], 4), usable=round((tot[0] + tot[1]) / tot[3], 4)) if tot[3] else None)
 
 
 def sim_block(rows, base, ensd, now):

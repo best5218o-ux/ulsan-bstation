@@ -119,7 +119,8 @@ footer{max-width:1320px;margin:0 auto;padding:4px 14px 30px;color:var(--mu);font
   </section>
 
   <section class="card c12" id="hybcard">
-    <h2>다중 하이브리드 예측 엔진 <small id="hybinfo"></small></h2>
+    <h2>예측·판정 엔진 — 단순 규칙이 챔피언, ML은 검증 통과 전까지 그림자 운영 <small id="hybinfo"></small></h2>
+    <div id="fair" style="margin-bottom:12px"></div>
     <div id="hybflow" class="hflow"></div>
     <div class="hgrid"><div id="hybwave"></div><div id="hybwind"></div></div>
     <div class="hgrid"><div id="hybnudge"></div><div id="hybnote"></div></div>
@@ -227,7 +228,7 @@ function render(){
   $('upd').innerHTML='판정 '+D.generated.slice(5,16).replace('T',' ')+' ('+age+'분 전 · '+(D.cadence_min||30)+'분 주기)'+(age>Math.max(20,(D.cadence_min||30)*3)?' <b class="bad">· 갱신 지연</b>':'');
   if(!$('case').options.length){for(const[k,v]of Object.entries(D.cases)){const o=document.createElement('option');o.value=k;o.textContent=v;$('case').appendChild(o)}
     const sv=localStorage.getItem('bs_case');if(sv&&D.cases[sv])$('case').value=sv}
-  renderNow();renderPlan();renderWarn();renderStrip();renderPStrip();renderChart();renderMap();renderObs();renderVal();renderSrc();renderSTS();renderVer();renderAlerts();renderHybrid();renderNation();renderValExt();simInit();
+  renderNow();renderPlan();renderWarn();renderStrip();renderPStrip();renderChart();renderMap();renderObs();renderVal();renderSrc();renderSTS();renderVer();renderAlerts();renderHybrid();renderFair();renderNation();renderValExt();simInit();
   $('foot').innerHTML='자료: 기상청 단기예보·초단기예보·기상특보(공공데이터포털), 기상청 API허브 해양관측(간절곶 파고부이·울산 해양기상부이·울산 등표), 국립해양조사원 조류예보, 울산항만공사 선박위치정보(AIS)·정박지 정보, Open-Meteo(ECMWF IFS·Météo-France MFWAM), 바탕지도 © OpenStreetMap 기여자. '+esc(D.version)+' · 5분 주기 자동 판정(GitHub Actions 연쇄 실행) · 처리시간 '+D.run_sec+'초';
 }
 function renderNow(){
@@ -395,10 +396,32 @@ function renderHybrid(){
   <div class="note">바람은 6개 모델 결합만으로 오차가 약 20% 줄었습니다. 파고는 기존 보정 MFWAM이 이미 강해 울산 자료만으로는 결합 이득이 작았습니다 — 이 벽은 아래 전국 통합 학습으로 넘었습니다. 대신 실측 동화로 1시간 앞 파고 오차가 약 절반이 됩니다.</div>`;
 }
 let NATREP=null;
+let FVREP=null;
+function renderFair(){
+  const go=F=>{if(!F||!F.wave){$('fair').innerHTML='';return}
+    const lab={raw:'원 모델',op:'운영 기준선',dnv:'DNV α',bias14:'14일 편향보정',cost14:'14일 비용최적',persist:'지속예보',hyb:'하이브리드(ML)'};
+    const champ=((D.hybrid||{}).state||{}).champion||{};
+    let h=`<h3 style="margin:0 0 4px;font-size:15px">공정 기준선 검증 — 「운영 중 쓸 수 있는 가장 단순한 규칙」과 겨룬다 <small class="mu">${F.made.replace('T',' ')}</small></h3>
+    <div class="sm mu">모든 방식은 예보 발표 시점(선행 L일 + 6시간 전)까지 들어온 실측만 씀. 시험 기간 앞쪽 절반(결정 구간)에서 운영 방식을 고르고, 뒤쪽 절반(보고 구간) 성과만 보고. 신뢰구간 = 하루 단위 블록 부트스트랩 2,000회. 칸 = 놓침/오경보(시간) · CSI.</div>`;
+    for(const V of ['wave','wind']){const B=F[V];if(!B)continue;
+      h+=`<div style="overflow-x:auto;margin:6px 0"><div class="sm"><b>${V=='wave'?'유의파고 1.0m (간절곶 파고부이)':'풍속 5m/s (울산 등표)'}</b></div><table style="width:100%"><tr><th>선행</th><th>보고 구간·사건</th>${Object.keys(lab).map(k=>`<th>${lab[k]}</th>`).join('')}<th>운영 방식</th></tr>`;
+      for(const L of ['0','1','2']){const R=B.leads[L];if(!R)continue;const d=R.report.decision;const ok=Object.keys(lab).filter(k=>d[k]);const best=Math.min(...ok.map(k=>d[k].cost));
+        const c=(champ[V]||{})[L]||{};
+        h+=`<tr><td>${L}일</td><td class="sm">${R.period.report[0].slice(5,10)}~${R.period.report[1].slice(5,10)} · ${R.events.report}회</td>${Object.keys(lab).map(k=>d[k]?`<td style="white-space:nowrap${d[k].cost==best?';font-weight:700':''}">${d[k].miss}/${d[k].fa} · ${d[k].csi??'—'}</td>`:'<td>—</td>').join('')}<td class="sm">${c.decision=='hybrid'?'<span class="tag tag-h">ML</span>':'<span class="tag tag-o">'+(V=='wave'?'운영 기준선':'DNV α 여유')+'</span>'}</td></tr>`}
+      h+='</table></div>'}
+    const n=F.wave.nowcast||{},m=F.wind.nowcast||{};
+    if(n['1']&&m['1'])h+=`<div class="note"><b>실측의 값</b> — 1시간 앞 오차(RMSE, 보고 구간): 파고 원 모델 ${n['1'].raw.rmse} → 실측 동화 ${n['1'].nudged.rmse}m, 풍속 ${m['1'].raw.rmse} → ${m['1'].nudged.rmse}m/s. 3시간 앞에서도 동화가 지속예보보다 낫습니다(파고 ${n['3'].persist.rmse}→${n['3'].nudged.rmse}, 풍속 ${m['3'].persist.rmse}→${m['3'].nudged.rmse}). 이 이득은 ML이 아니라 <b>현장 실측</b>에서 나옵니다 — 지금 실측은 정박지에서 8.6~10km 떨어진 간절곶 부이·울산 등표뿐입니다.</div>`;
+    const ow=(F.wind.leads['0']||{}).report;if(ow)h+=`<div class="note"><b>예보만으로는 부족</b> — 선행 0일, 5m/s 초과 시간 탐지율(POD): 원 모델 ${ow.decision.raw.pod} · DNV α ${ow.decision.dnv.pod} · 14일 편향보정 ${ow.decision.bias14.pod}. 9km 격자 예보는 정박지 강풍 시간의 절반 이상을 놓칩니다. 그래서 1단계는 실측으로 시작 판정을 하고, 예보는 계획(배정 보류)에만 씁니다.</div>`;
+    const os=(F.opsim||{}).dnv;if(os&&os.report)h+=`<div class="note"><b>작업 시작 판정 모의</b>(6시간 작업, 5m/s·1.0m, 매시 시작 후보 ${os.report.candidates}개, 보고 구간 ${os.report.period[0].slice(5,10)}~${os.report.period[1].slice(5,10)}): 현행 대리(현장 바람 + 원 모델) 작업 중 기준 초과 ${os.report.now.aborted}회(${Math.round(os.report.now.abort_rate*1000)/10}%) · 놓친 작업창 ${os.report.now.lost_windows} → B-STATION(실측 동화 + DNV α) ${os.report.bst.aborted}회(${Math.round(os.report.bst.abort_rate*1000)/10}%) · ${os.report.bst.lost_windows}. 실측은 정박지 대리 관측소 값입니다.</div>`;
+    h+=`<div class="sm mu">ML(하이브리드·전국 통합)은 계속 학습·표시하지만, 결정 구간에서 기준선보다 판정비용 5% 이상 좋고 보고 구간 신뢰구간 상한이 0보다 작을 때만 운영에 켭니다. 현재 기준을 넘은 선행시간: ${Object.values(champ).flatMap(o=>Object.values(o)).filter(o=>o.decision=='hybrid'||o.point=='hybrid').length}개.</div>`;
+    $('fair').innerHTML=h};
+  if(FVREP)return go(FVREP);
+  fetch('data/train/fairval_report.json?'+Date.now()).then(r=>r.ok?r.json():null).then(R=>{FVREP=R;go(R)}).catch(()=>{});
+}
 function renderNation(){
   const go=R=>{const S=((D.hybrid||{}).state||{}).nation||{};const lab={op:'운영 기준선',local:'울산 단독 학습',pooled:'전국 통합',pooled_cal:'전국+울산 재보정',zero:'울산 제외(처음 가는 항만)'};
     const st=R.stations||{};let h=`<h3 style="margin:0 0 4px;font-size:15px">전국 통합 학습 — 전국 해양관측소 ${R.wave.n_stations}곳으로 배우고 울산에서 시험 <small class="mu">${R.made.replace('T',' ')} · 매주 일요일 갱신</small></h3>
-    <div class="sm mu" style="margin-bottom:6px">같은 울산 시험 6주(시험 주 이전 자료만 학습). 칸 = RMSE · 판정비용(놓침/오경보). 운영 상태: ${S.on?`<b style="color:var(--go)">켜짐</b> — 지금 168시간 중 파고 ${S.used.wave}시간·바람 ${S.used.wind}시간에 전국 모델 사용`:(S.err?'꺼짐('+S.err+')':'모델 내려받는 중 — 그동안 울산 단독 방식')}</div><div>`;
+    <div class="sm mu" style="margin-bottom:6px">같은 울산 시험 6주(시험 주 이전 자료만 학습). 칸 = RMSE · 판정비용(놓침/오경보). 운영 상태: <b>그림자 운영(표시만)</b> — 비교 기준선이 관측소 위치 격자라 운영 기준선(E3 격자)과의 공정 비교(위 표)를 통과하기 전까지 판정에 쓰지 않습니다${S.err?' · 오류: '+S.err:''}</div><div>`;
     for(const V of ['wave','wind']){const B=R[V],P=(R.plan||{})[V]||{};h+=`<div style="overflow-x:auto;margin-bottom:8px"><div class="sm"><b>${V=='wave'?'유의파고 (간절곶 파고부이, 1.0m)':'풍속 (울산 등표, 5m/s)'}</b></div><table style="width:100%"><tr><th>선행</th>${Object.keys(lab).map(k=>`<th>${lab[k]}</th>`).join('')}<th style="white-space:nowrap">운영 채택</th></tr>`;
       for(const L of ['0','1','2','3','4','5']){const x=B.leads[L];if(!x)continue;const best=Math.min(...Object.keys(lab).map(k=>x[k].rmse));
         h+=`<tr><td>${L}일</td>${Object.keys(lab).map(k=>`<td style="white-space:nowrap${x[k].rmse==best?';font-weight:700':''}">${x[k].rmse} <span class="mu">· ${x[k].cost} (${x[k].miss}/${x[k].fa})</span></td>`).join('')}<td style="white-space:nowrap">${P[L]?`<span class="tag ${P[L].point=='pooled'?'tag-h':'tag-o'}">점 ${P[L].point=='pooled'?'전국':'현행'}</span> <span class="tag ${P[L].decision=='pooled'?'tag-h':'tag-o'}">판정 ${P[L].decision=='pooled'?'전국':'현행'}</span>`:'—'}</td></tr>`}
@@ -406,7 +429,7 @@ function renderNation(){
     {const W=R.wave.leads,Vn=R.wind.leads,Ls=Object.keys(W);const win=Ls.filter(L=>W[L].pooled.rmse<Math.min(W[L].op.rmse,W[L].local.rmse)).length;
       const mo=Ls.reduce((a,L)=>a+W[L].op.miss,0),mp=Ls.reduce((a,L)=>a+W[L].pooled.miss,0);
       const vr=Ls.map(L=>Math.round((Vn[L].pooled.rmse/Vn[L].local.rmse-1)*100));const zb=Ls.map(L=>W[L].zero.bias).filter(x=>x!=null);
-      h+=`</div><div class="note">이번 결과(${R.made.slice(0,16).replace('T',' ')}) ① 파고: 전국 통합이 ${Ls.length}개 선행일 중 ${win}개에서 기준선·울산 단독보다 정확했고, 위험 놓침(실제 1.0m 초과인데 허용) 합계가 ${mo} → ${mp}시간(${Math.round((mp/mo-1)*100)}%)으로 줄었습니다 — 큰 파고는 울산 한 곳 100일엔 드물지만 전국에는 많습니다. ② 바람: 울산 단독 대비 RMSE ${Math.min(...vr)}~${Math.max(...vr)}%. ③ 울산을 뺀 모델은 파고를 평균 ${zb.length?'+'+(zb.reduce((a,b)=>a+b,0)/zb.length).toFixed(2)+'m':'—'} 높게 잡아 그대로는 못 씁니다 — 새 항만도 몇 주 실측으로 지점 편차만 잡으면 전국 모델을 쓸 수 있다는 뜻이고, 다른 항만 확산의 조건입니다. 운영 채택은 위 표의 게이트(점 3%·판정 5%)가 매주 다시 정합니다.</div>`}
+      h+=`</div><div class="note">이번 결과(${R.made.slice(0,16).replace('T',' ')}) ① 이 표의 「운영 기준선」은 관측소(간절곶) 위치 격자 값이라, 운영 중인 정박지(E3) 격자 기준선보다 약합니다 — 그래서 여기서의 개선(위험 놓침 ${mo} → ${mp}시간)은 운영 성과로 쓰지 않고, 공정 비교는 위 「공정 기준선 검증」 표에서만 합니다. ② 바람: 울산 단독 대비 RMSE ${Math.min(...vr)}~${Math.max(...vr)}%(대부분 편향 제거 효과). ③ 울산을 뺀 모델은 파고를 평균 ${zb.length?'+'+(zb.reduce((a,b)=>a+b,0)/zb.length).toFixed(2)+'m':'—'} 높게 잡습니다 — 새 항만은 몇 주 실측으로 지점 편차를 먼저 잡아야 한다는 뜻입니다.</div>`}
     $('hybnation').innerHTML=h};
   if(NATREP)return go(NATREP);
   fetch('data/train/nation_report.json?'+Date.now()).then(r=>r.ok?r.json():null).then(R=>{if(R&&R.wave){NATREP=R;go(R)}}).catch(()=>{});
@@ -499,7 +522,8 @@ let lastAlert=localStorage.getItem('bs_last_alert')||'';
 function notifyCheck(){const a=(D.alerts||[])[0];if(!a||a.t<=lastAlert)return;if(lastAlert&&window.Notification&&Notification.permission=='granted')new Notification('B-STATION '+a.kind,{body:a.msg});lastAlert=a.t;localStorage.setItem('bs_last_alert',a.t)}
 document.addEventListener('click',e=>{if(e.target.id=='notibtn'){e.preventDefault();if(window.Notification)Notification.requestPermission().then(p=>{e.target.textContent=p=='granted'?'알림 켜짐(이 화면이 열려 있는 동안)':'브라우저가 알림을 막았습니다'})}});
 function renderSrc(){
-  $('srcs').innerHTML='<table><tr><th>자료</th><th>상태</th><th>내용</th></tr>'+D.status.map(s=>`<tr><td class="sm">${esc(s.src)}</td><td><span class="pill ${s.ok?'p-GO':'p-NOGO'}">${s.ok?'정상':'실패'}</span></td><td class="sm mu">${esc(s.msg)}</td></tr>`).join('')+'</table>';
+  const AV=(D.availability||{}).by_src||{};const AA=(D.availability||{}).all;
+  $('srcs').innerHTML='<table><tr><th>자료</th><th>상태</th><th>최근 가용률</th><th>내용</th></tr>'+D.status.map(s=>{const a=AV[s.key];return `<tr><td class="sm">${esc(s.src)}</td><td><span class="pill ${s.ok?'p-GO':'p-NOGO'}">${s.ok?'정상':'실패'}</span></td><td class="sm">${a?Math.round((a.ok+a.stale)*1000)/10+'%':'—'}</td><td class="sm mu">${esc(s.msg)}</td></tr>`}).join('')+'</table>'+(AA?`<div class="sm mu" style="margin-top:4px">최근 ${D.availability.days}일(${D.availability.since}부터) 전체 판정 주기 기준: 새로 받음 ${Math.round(AA.ok*1000)/10}% · 지연 자료 대체 포함 ${Math.round(AA.usable*1000)/10}%. 수집이 실패해도 직전 자료(TTL 3배 이내)로 판정을 이어가고, 기상특보를 못 받으면 신규 접현을 보류합니다.</div>`:'');
   fetch('data/archive/runs.json?'+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(R=>{const ck=caseKey();const e=$('runs');e.innerHTML='';R.slice(0,96).forEach(r=>{const sp=document.createElement('span');sp.style.background=C[(r.v||{})[ck]]||C.HOLD;sp.onmousemove=ev=>tipShow(ev,`${r.t.replace('T',' ')}<br>${LBL[(r.v||{})[ck]]||'—'} · 자료 ${r.ok}/${r.total} · 파고 ${f1(r.hs)}m · 풍속 ${f1(r.ws)}m/s`);sp.onmouseleave=tipHide;e.appendChild(sp)})}).catch(()=>{});
 }
 $('case').onchange=()=>{localStorage.setItem('bs_case',caseKey());render()};

@@ -13,7 +13,14 @@ import statistics as stat
 
 import motion
 
-WS_CONT, WS_NIGHT, HS_MAX, VIS_MIN = 8.0, 5.0, 1.0, 500.0
+# 1단계(운영 기본) = 일본 국토교통성 2025.3.27 개정 묘박 중 벙커링 조건: 풍속 5m/s·파고 1.0m·시정 500m, 전 선종·주야 공통
+# 2단계(가설·시나리오) = 사업자 개별 안전평가로 검증된 선종만: 주간 접현 8m/s·야간 5m/s, 지속 8m/s — 콘솔 토글로만 표시
+import os as _os
+PHASE = int(_os.environ.get('BSTATION_PHASE', '1'))
+WS_P1 = 5.0
+WS_P2_CONT, WS_P2_NIGHT = 8.0, 5.0
+WS_CONT, WS_NIGHT = (WS_P1, WS_P1) if PHASE == 1 else (WS_P2_CONT, WS_P2_NIGHT)
+HS_MAX, VIS_MIN = 1.0, 500.0
 DAY0, DAY1 = 6, 18
 # DNV(2011) 표 4-2 예보 B급 α — 예보로 신규 접현을 계획할 때 한도에 곱한다(실측 시각 제외). 울산 실측 6주 전진 검증에서 지역 α 0.74~0.83으로 적정 확인
 ALPHA_HS, ALPHA_WS = 0.74, 0.80
@@ -67,16 +74,17 @@ def stats(pairs, thr=HS_MAX):
     return dict(n=n, bias=round(bias, 3), rmse=round(rmse, 3), r=round(r, 3) if r is not None else None, agree=round(agree, 3), miss=miss)
 
 
-def classify(h, case, started=False):
-    """한 시간·한 선종 판정. h: 융합 자료 dict. 반환 (code, [사유])."""
+def classify(h, case, started=False, phase=None):
+    """한 시간·한 선종 판정. h: 융합 자료 dict. 반환 (code, [사유]). phase=2면 2단계 가설 기준으로 따로 계산."""
+    ws_cont, ws_night = (WS_CONT, WS_NIGHT) if (phase or PHASE) == PHASE else ((WS_P1, WS_P1) if phase == 1 else (WS_P2_CONT, WS_P2_NIGHT))
     hard, soft = [], []
     ws, hs = h.get('ws'), h.get('hs')
     if ws is None or hs is None:
         return 'HOLD', ['자료 없음']
     if h.get('warn'):
         hard.append(h['warn'] + ' 발효')
-    if ws > WS_CONT:
-        hard.append(f'풍속 {ws:.1f}m/s > 8')
+    if ws > ws_cont:
+        hard.append(f'풍속 {ws:.1f}m/s > {ws_cont:g}')
     if hs > HS_MAX:
         hard.append(f'파고 {hs:.1f}m > 1.0')
     if h.get('hyb_wave') is not None and hs <= HS_MAX:
@@ -88,9 +96,9 @@ def classify(h, case, started=False):
     if hard:
         return 'NOGO', hard
     hr = parse_t(h['t']).hour
-    if not ((DAY0 <= hr < DAY1) or ws <= WS_NIGHT):
-        soft.append(f'야간 접현은 5m/s 이하만(현재 {ws:.1f})')
-    if h.get('hyb_wind5') is not None and not (DAY0 <= hr < DAY1) and ws <= WS_NIGHT:
+    if not ((DAY0 <= hr < DAY1) or ws <= ws_night):
+        soft.append(f'야간 접현은 {ws_night:g}m/s 이하만(현재 {ws:.1f})')
+    if h.get('hyb_wind5') is not None and ws <= 5.0 and (ws_cont <= 5.0 or not (DAY0 <= hr < DAY1)):
         hv = h['hyb_wind5']
         soft.append('하이브리드 위험 판정: 야간 풍속 5m/s 초과 ' + (f"(판정값 {hv['v']:.1f}m/s)" if hv.get('v') is not None else f"(확률 {round(hv['p'] * 100)}%)"))
     if h.get('vis') is not None and h['vis'] < VIS_MIN:

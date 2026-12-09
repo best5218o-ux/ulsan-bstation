@@ -202,9 +202,10 @@ def backtest(var, weeks=6, val_days=21):
         picks = []
         for wk in range(weeks, 0, -1):
             t1 = last + 1 - (wk - 1) * 168; t0 = t1 - 168
+            tc = t0 - 24 * (L + 1)          # 선행 L일 예보 발표 시점까지 들어온 실측만 학습·검증에 쓴다(정보 누출 차단)
             te = np.zeros(n, bool); te[t0:t1] = True
-            va = np.zeros(n, bool); va[t0 - val_days * 24:t0] = True
-            tr = np.zeros(n, bool); tr[:t0 - val_days * 24] = True
+            va = np.zeros(n, bool); va[tc - val_days * 24:tc] = True
+            tr = np.zeros(n, bool); tr[:tc - val_days * 24] = True
             M = fit_once(X, F, y, tr, va, thr, bi, OP_FACTOR[var])          # 고르기
             M2 = fit_once(X, F, y, tr | va, va, thr, bi, OP_FACTOR[var])    # 고른 방식을 전체로 다시 맞춤
             for k in ('op', 'mos', 'stack', 'gbm'):
@@ -235,7 +236,8 @@ def backtest(var, weeks=6, val_days=21):
         te_all = ~np.isnan(P['point'])
         R = dict(members=[LABEL[m] for m in names], picks=picks,
                  **({'_series': dict(t=[t[i] for i in np.where(te_all)[0]], y=y[te_all].tolist(), op=P['op'][te_all].tolist(),
-                                     point=P['point'][te_all].tolist(), decision=P['decision'][te_all].tolist())} if KEEP_SERIES else {}),
+                                     point=P['point'][te_all].tolist(), decision=P['decision'][te_all].tolist(),
+                                     prob=P['prob'][te_all].tolist())} if KEEP_SERIES else {}),
                  **{k: metrics(y[te_all], P[k][te_all], thr) for k in ('op', 'raw_mean', 'mos', 'stack', 'gbm', 'point', 'decision')},
                  brier=brier(y[te_all], P['prob'][te_all], thr))
         # 국제 표준 비교: DNV α 방식(한도 × α, 단일 예보) — α 파고 0.74·바람 0.80 (DNV 2011 표 4-2, 예보 B급)

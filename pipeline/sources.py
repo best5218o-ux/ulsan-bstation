@@ -30,7 +30,23 @@ def _key(name, fallback):
     return open(p).read().strip() if os.path.exists(p) else None
 
 
+# 같은 기관 서버에 동시에 너무 많이 붙으면(공공데이터포털은 해외 IP 동시 연결에 특히 느려진다) 전부 시간 초과가 난다.
+# 기관(호스트)마다 동시 연결 수를 묶어 둔다.
+import threading as _th
+_HOST_LIMIT = {'apis.data.go.kr': 3, 'apihub.kma.go.kr': 4}
+_HOST_SEM = {h: _th.BoundedSemaphore(n) for h, n in _HOST_LIMIT.items()}
+
+
 def _get(url, params=None, key=None, keyname='serviceKey', timeout=40, retries=3, enc='utf-8'):
+    host = urllib.parse.urlsplit(url).hostname or ''
+    sem = _HOST_SEM.get(host)
+    if sem is None:
+        return _get1(url, params, key, keyname, timeout, retries, enc)
+    with sem:
+        return _get1(url, params, key, keyname, timeout, retries, enc)
+
+
+def _get1(url, params=None, key=None, keyname='serviceKey', timeout=40, retries=3, enc='utf-8'):
     q = ''
     if key:
         q = keyname + '=' + (urllib.parse.quote(key, safe='') if keyname == 'serviceKey' else key)
