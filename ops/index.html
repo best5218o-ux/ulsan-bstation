@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>B-STATION 운영 콘솔 · 울산항 해상 벙커링 작업 판단</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+:root{--bg:#0b1624;--pn:#12233a;--pn2:#183052;--ln:#24416a;--tx:#e8eef7;--mu:#8fa6c4;--go:#1fb26b;--ct:#e2a521;--ng:#e5484d;--hd:#7c8aa3;--ac:#4aa3ff}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 "Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif}
+a{color:var(--ac)}
+header{position:sticky;top:0;z-index:1000;background:#08111c;border-bottom:1px solid var(--ln);padding:10px 16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+header h1{font-size:17px;margin:0;font-weight:800;letter-spacing:-.3px}
+header h1 b{color:var(--ac)}
+.badge{padding:3px 9px;border-radius:999px;font-size:12px;font-weight:700;border:1px solid}
+.b-ok{color:var(--go);border-color:var(--go)}.b-deg{color:var(--ct);border-color:var(--ct)}.b-down{color:var(--ng);border-color:var(--ng)}
+.sp{flex:1}.mu{color:var(--mu)}.sm{font-size:12px}
+select,input,button{background:var(--pn2);color:var(--tx);border:1px solid var(--ln);border-radius:6px;padding:6px 8px;font:inherit}
+button{cursor:pointer}button:hover{border-color:var(--ac)}
+main{max-width:1320px;margin:0 auto;padding:14px;display:grid;gap:14px;grid-template-columns:repeat(12,1fr)}
+.card{background:var(--pn);border:1px solid var(--ln);border-radius:10px;padding:14px;min-width:0}
+.card h2{margin:0 0 10px;font-size:15px;display:flex;gap:4px 8px;align-items:baseline;flex-wrap:wrap}.card h2>small{flex-basis:auto}
+.card h2 small{font-weight:400;color:var(--mu);font-size:12px}
+.c12{grid-column:span 12}.c8{grid-column:span 8}.c7{grid-column:span 7}.c5{grid-column:span 5}.c4{grid-column:span 4}.c6{grid-column:span 6}
+@media(max-width:980px){.c8,.c7,.c5,.c4,.c6{grid-column:span 12}}
+@media(max-width:600px){main{padding:8px;gap:10px}.vbox{flex:1 1 100%}.vbox .big{font-size:28px}header h1 span{display:none}#map{height:340px}table{font-size:12px}th,td{padding:5px 4px}#chart{height:180px}}
+.verdict{display:flex;gap:16px;align-items:stretch;flex-wrap:wrap}
+.vbox{flex:0 0 230px;border-radius:12px;padding:16px;text-align:center;display:flex;flex-direction:column;justify-content:center}
+.vbox .big{font-size:34px;font-weight:900;letter-spacing:-1px}.vbox .sub{font-size:13px;opacity:.9}
+.v-GO{background:rgba(31,178,107,.16);border:2px solid var(--go);color:var(--go)}
+.v-CONT{background:rgba(226,165,33,.14);border:2px solid var(--ct);color:var(--ct)}
+.v-NOGO{background:rgba(229,72,77,.15);border:2px solid var(--ng);color:var(--ng)}
+.v-HOLD{background:rgba(124,138,163,.15);border:2px solid var(--hd);color:var(--hd)}
+.kv{flex:1;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;min-width:260px}
+.kv div{background:var(--pn2);border-radius:8px;padding:8px 10px}
+.kv .k{font-size:11.5px;color:var(--mu)}.kv .v{font-size:18px;font-weight:800}.kv .s{font-size:11px;color:var(--mu)}
+.bad{color:var(--ng)}.warnc{color:var(--ct)}.okc{color:var(--go)}
+ul.why{margin:8px 0 0;padding-left:18px}ul.why li{margin:2px 0}
+.gauge{height:10px;background:#0a1626;border-radius:5px;position:relative;overflow:hidden;margin-top:4px}
+.gauge i{position:absolute;left:0;top:0;bottom:0;border-radius:5px}
+.strip{display:flex;height:34px;border-radius:6px;overflow:hidden;border:1px solid var(--ln)}
+.strip span{flex:1;min-width:1px;cursor:default}
+.strip span.now{outline:2px solid #fff;outline-offset:-2px;z-index:2}
+.days{display:flex;font-size:11px;color:var(--mu);margin-top:3px}.days span{flex:24;border-left:1px solid var(--ln);padding-left:3px;white-space:nowrap;overflow:hidden}
+.legend{display:flex;gap:12px;font-size:12px;color:var(--mu);flex-wrap:wrap;margin:6px 0}.legend i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+svg text{fill:var(--mu);font-size:10.5px}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:6px 8px;border-bottom:1px solid var(--ln);text-align:left;vertical-align:top}th{color:var(--mu);font-weight:600;font-size:12px}
+.pill{display:inline-block;white-space:nowrap;padding:1px 7px;border-radius:999px;font-size:11.5px;font-weight:700}
+.p-GO{background:var(--go);color:#03140b}.p-CONT{background:var(--ct);color:#1d1400}.p-NOGO{background:var(--ng);color:#fff}.p-HOLD{background:var(--hd);color:#fff}
+#map{height:430px;border-radius:8px}
+.leaflet-container{background:#0d1d31}
+.plan{display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:10px}.plan label{font-size:12px;color:var(--mu);display:flex;flex-direction:column;gap:3px}
+.win{background:var(--pn2);border-radius:8px;padding:8px 10px;margin:6px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.win b{font-size:15px}
+.note{font-size:12px;color:var(--mu);border-left:3px solid var(--ln);padding-left:8px;margin-top:8px}
+.tip{position:fixed;pointer-events:none;background:#061020;border:1px solid var(--ln);border-radius:6px;padding:6px 8px;font-size:12px;z-index:3000;display:none;max-width:320px}
+footer{max-width:1320px;margin:0 auto;padding:4px 14px 30px;color:var(--mu);font-size:12px}
+.err{background:rgba(229,72,77,.12);border:1px solid var(--ng);padding:10px;border-radius:8px}
+</style>
+</head>
+<body>
+<header>
+  <h1><b>B-STATION</b> 운영 콘솔 <span class="mu sm">울산항 벙커링정박지 해상 벙커링 작업 판단</span></h1>
+  <span id="health" class="badge b-deg">불러오는 중</span>
+  <span class="sp"></span>
+  <label class="sm mu">대상 선박 <select id="case"></select></label>
+  <span class="sm mu" id="upd"></span>
+  <a class="sm" href="../">시제품 분석 화면 →</a>
+</header>
+<main>
+  <section class="card c12" id="nowcard">
+    <h2>지금 판정 <small id="nowt"></small></h2>
+    <div class="verdict">
+      <div class="vbox v-HOLD" id="vbox"><div class="big" id="vbig">—</div><div class="sub" id="vsub"></div></div>
+      <div class="kv" id="kv"></div>
+    </div>
+    <ul class="why" id="why"></ul>
+    <div class="note" id="obsused"></div>
+  </section>
+
+  <section class="card c7">
+    <h2>작업 계획 <small>물량을 넣으면 끝까지 마칠 수 있는 시작 시각을 찾습니다</small></h2>
+    <div class="plan">
+      <label>벙커링 물량(㎥)<input id="vol" type="number" value="2400" min="100" step="100" style="width:110px"></label>
+      <label>이송률(㎥/h)<select id="rate"><option>500</option><option selected>800</option><option>1000</option></select></label>
+      <label>접현·해현 준비(시간)<input id="ovh" type="number" value="3" min="0" max="12" style="width:80px"></label>
+      <div class="sm mu" id="dur"></div>
+    </div>
+    <div id="wins"></div>
+    <div class="note">시작 시각은 접현 기준(주간 8m/s·야간 5m/s, 시정 500m, 특보·예비특보 없음)을 만족하고, 이후 소요시간 내내 풍속 8m/s·파고 1.0m·매니폴드 변위 허용치 이내인 경우만 표시합니다.</div>
+  </section>
+
+  <section class="card c5">
+    <h2>기상특보 · 조류 <small id="warnt"></small></h2>
+    <div id="warnbox"></div>
+    <div id="curbox" style="margin-top:10px"></div>
+  </section>
+
+  <section class="card c12">
+    <h2>7일 시간별 판정 <small>한 칸 = 1시간, 지난 48시간 포함 · 마우스를 올리면 상세</small></h2>
+    <div class="legend"><span><i style="background:var(--go)"></i>접현 가능</span><span><i style="background:var(--ct)"></i>계속만 가능(새 접현 불가)</span><span><i style="background:var(--ng)"></i>작업 금지</span><span><i style="background:var(--hd)"></i>자료 없음</span><span>흰 테두리 = 지금</span></div>
+    <div class="strip" id="strip"></div><div class="days" id="days"></div>
+    <svg id="chart" width="100%" height="230" viewBox="0 0 1000 230" preserveAspectRatio="none" style="margin-top:10px"></svg>
+    <div class="legend"><span><i style="background:#4aa3ff"></i>풍속(m/s, 왼쪽)</span><span><i style="background:#f0a33a"></i>판정 파고(보정, m, 오른쪽)</span><span><i style="background:#c78bff"></i>기상청 단기예보 파고</span><span><i style="background:#ffffff"></i>매니폴드 변위 비율(허용치=1)</span><span>점선 = 기준(8m/s·5m/s·1.0m)</span></div>
+  </section>
+
+  <section class="card c8">
+    <h2>정박지 현황 <small id="aisinfo"></small></h2>
+    <div id="map"></div>
+  </section>
+  <section class="card c4">
+    <h2>정박지 점유 <small>AIS 6시간 이내·정지 선박</small></h2>
+    <div id="occ"></div>
+    <h2 style="margin-top:14px">실측 지점</h2>
+    <div id="obsbox"></div>
+  </section>
+
+  <section class="card c7">
+    <h2>모델 파고 실측 검증 <small id="valinfo"></small></h2>
+    <svg id="vchart" width="100%" height="210" viewBox="0 0 700 210" preserveAspectRatio="none"></svg>
+    <div class="legend"><span><i style="background:#fff"></i>간절곶 파고부이 실측</span><span><i style="background:#f0a33a"></i>MFWAM 보정 후</span><span><i style="background:#7a6a55"></i>MFWAM 원값</span><span><i style="background:#c78bff"></i>기상청 단기예보</span></div>
+    <div id="valtab"></div>
+  </section>
+  <section class="card c5">
+    <h2>자료 상태 · 실행 기록</h2>
+    <div id="srcs"></div>
+    <div style="margin-top:10px" class="sm mu">최근 실행(최신이 왼쪽)</div>
+    <div class="strip" id="runs" style="height:18px"></div>
+  </section>
+
+  <section class="card c12">
+    <h2>판정 기준과 근거</h2>
+    <table>
+      <tr><th style="width:190px">항목</th><th>기준</th><th style="width:38%">근거·자료</th></tr>
+      <tr><td>접현 개시</td><td>주간(06~18시) 풍속 8m/s 이하, 또는 언제나 5m/s 이하 · 시정 500m 이상</td><td>일본 국토교통성 LNG 벙커링 검토위원회 자료3-1 p.3</td></tr>
+      <tr><td>작업 지속</td><td>풍속 8m/s 이하 · 유의파고 1.0m 이하</td><td>같은 자료</td></tr>
+      <tr><td>기상특보</td><td>동해남부앞바다(울산앞바다 포함) 강풍·풍랑 주의보·경보 발효 시 금지 · 예비특보 시간대는 신규 접현 제한</td><td>기상청 기상특보 조회서비스 · 울산항 항만시설 운영세칙 별표1</td></tr>
+      <tr><td>2체 동요</td><td>매니폴드 상대변위 앞뒤 1.0m · 옆 0.75m 이하</td><td>Capytaine 3.1 경계요소법 2체 계류 모델(시제품 ⑨와 같은 계산, 연간 결과 재현 오차 0cm)</td></tr>
+      <tr><td>파고 보정</td><td>MFWAM 파고 × 보정계수. 계수는 최근 14일 간절곶 실측과 비교해 「위험 놓침 1시간 = 오경보 5시간」 비용이 가장 작은 값(0.60~1.60)</td><td>기상청 API허브 해양관측 · Open-Meteo Marine</td></tr>
+      <tr><td>자료 누락</td><td>기상특보 자료를 받지 못하면 24시간 동안 신규 접현 보류 · 실측 90분 이상 끊기면 예보로 판정하고 표시</td><td>운영 안전 규칙(B-STATION)</td></tr>
+      <tr><td>예보 불일치</td><td>기상청 단기예보 파고가 1.0m를 넘으면 보정 파고가 낮아도 신규 접현 보류</td><td>기상청 단기예보(5km 격자 104,81)</td></tr>
+    </table>
+    <div class="note">이 화면은 판단 지원 도구입니다. 최종 작업 결정은 울산항 VTS 통제, 선장·벙커링 책임자 판단, 사업자 안전관리계획을 따릅니다. 조류는 국립해양조사원 예보를 참고로 표시하며 판정에는 넣지 않았습니다(정박지 STS 조류 한도의 공식 기준 미확인).</div>
+  </section>
+</main>
+<footer id="foot"></footer>
+<div class="tip" id="tip"></div>
+<script>
+const C={GO:'#1fb26b',CONT:'#e2a521',NOGO:'#e5484d',HOLD:'#7c8aa3'};
+const LBL={GO:'접현 가능',CONT:'계속만 가능',NOGO:'작업 금지',HOLD:'판정 보류'};
+let D=null,map=null,layers=null;
+const $=id=>document.getElementById(id);
+const f1=v=>v==null?'—':(+v).toFixed(1);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function caseKey(){return $('case').value||'b_0.65'}
+function dirTxt(d){if(d==null)return'';const n=['북','북북동','북동','동북동','동','동남동','남동','남남동','남','남남서','남서','서남서','서','서북서','북서','북북서'];return n[Math.round(((+d)%360)/22.5)%16]}
+async function load(){
+  try{
+    const r=await fetch('data/live.json?'+Date.now(),{cache:'no-store'});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    D=await r.json();render();
+  }catch(e){$('health').className='badge b-down';$('health').textContent='자료 불러오기 실패';$('nowcard').insertAdjacentHTML('beforeend','<div class="err">자료 파일을 읽지 못했습니다: '+esc(e.message)+'</div>')}
+}
+function render(){
+  const h=D.health;$('health').className='badge '+(h=='OK'?'b-ok':h=='DEGRADED'?'b-deg':'b-down');
+  $('health').textContent=h=='OK'?'자료 정상':h=='DEGRADED'?'일부 자료 지연':'자료 장애';
+  const gen=new Date(D.generated);const age=Math.round((Date.now()-gen)/60000);
+  $('upd').innerHTML='갱신 '+D.generated.slice(5,16).replace('T',' ')+' ('+age+'분 전)'+(age>75?' <b class="bad">· 갱신 지연</b>':'');
+  if(!$('case').options.length){for(const[k,v]of Object.entries(D.cases)){const o=document.createElement('option');o.value=k;o.textContent=v;$('case').appendChild(o)}
+    const sv=localStorage.getItem('bs_case');if(sv&&D.cases[sv])$('case').value=sv}
+  renderNow();renderPlan();renderWarn();renderStrip();renderChart();renderMap();renderObs();renderVal();renderSrc();
+  $('foot').innerHTML='자료: 기상청 단기예보·초단기예보·기상특보(공공데이터포털), 기상청 API허브 해양관측(간절곶 파고부이·울산 해양기상부이·울산 등표), 국립해양조사원 조류예보, 울산항만공사 선박위치정보(AIS)·정박지 정보, Open-Meteo(ECMWF IFS·Météo-France MFWAM), 바탕지도 © OpenStreetMap 기여자. '+esc(D.version)+' · 30분 주기 자동 갱신(GitHub Actions) · 처리시간 '+D.run_sec+'초';
+}
+function renderNow(){
+  const ck=caseKey(),N=D.now,row=N.row,v=N.verdict[ck];
+  $('nowt').textContent=row.t.replace('T',' ')+' 기준 · '+D.cases[ck];
+  $('vbox').className='vbox v-'+v.code;$('vbig').textContent=LBL[v.code];
+  $('vsub').textContent=v.code=='GO'?'기준을 모두 만족':v.code=='CONT'?'진행 중 작업은 계속 가능':v.code=='NOGO'?'작업 중지·접현 금지':'자료 확인 필요';
+  const mo=(row.mo||{})[ck];const th=D.thresholds;
+  const cell=(k,val,s,cls)=>`<div><div class="k">${k}</div><div class="v ${cls||''}">${val}</div><div class="s">${s||''}</div></div>`;
+  const g=(x,lim)=>`<div class="gauge"><i style="width:${Math.min(100,x/lim*100)}%;background:${x>lim?C.NOGO:x>lim*.8?C.CONT:C.GO}"></i></div>`;
+  let h='';
+  h+=cell('풍속',f1(row.ws)+' m/s',(dirTxt(row.wd)||'')+' · '+(D.obs_used.ws?'실측 반영':row.wsrc),row.ws>th.ws_cont?'bad':row.ws>th.ws_night?'warnc':'okc');
+  h+=cell('유의파고',f1(row.hs)+' m',D.obs_used.hs?'간절곶 실측':'보정 모델',row.hs>th.hs?'bad':'okc');
+  h+=cell('파주기 · 파향',f1(row.tm)+' s',dirTxt(row.wdir)+'에서');
+  h+=cell('시정',row.vis==null?'—':(row.vis>=10000?'10km+':Math.round(row.vis)+' m'),'Open-Meteo 예보',row.vis!=null&&row.vis<th.vis?'bad':'');
+  h+=cell('조류(최대)',row.cur==null?'—':(row.cur/51.44).toFixed(1)+' kn',row.cur==null?'':Math.round(row.cur)+' cm/s · '+(row.curd||'')+' · 참고');
+  if(mo){h+=`<div><div class="k">매니폴드 변위 앞뒤</div><div class="v">${mo[0].toFixed(2)} m</div><div class="s">허용 ${th.surge} m</div>${g(mo[0],th.surge)}</div>`;
+         h+=`<div><div class="k">매니폴드 변위 옆</div><div class="v">${mo[1].toFixed(2)} m</div><div class="s">허용 ${th.sway} m</div>${g(mo[1],th.sway)}</div>`}
+  h+=cell('기상특보',row.warn?esc(row.warn):'없음',D.warn&&D.warn.zone?esc(D.warn.zone):'',row.warn?'bad':'okc');
+  $('kv').innerHTML=h;
+  $('why').innerHTML=(v.why||[]).map(w=>'<li>'+esc(w)+'</li>').join('')||'<li class="okc">접현 개시·지속 기준, 특보, 동요 허용치를 모두 만족합니다.</li>';
+  const u=[];if(D.obs_used.hs)u.push(D.obs_used.hs);if(D.obs_used.ws)u.push(D.obs_used.ws);
+  $('obsused').textContent=u.length?'현재 판정에 반영한 실측: '+u.join(' · '):'실측 자료가 90분 이상 지나 예보값으로 판정했습니다.';
+}
+function future(){const i=D.rows.findIndex(r=>r.t==D.now.row.t);return D.rows.slice(Math.max(0,i))}
+function renderPlan(){
+  const ck=caseKey(),vol=+$('vol').value||0,rate=+$('rate').value,ovh=+$('ovh').value||0;
+  const dur=Math.max(1,Math.ceil(vol/rate+ovh));$('dur').innerHTML='예상 소요 <b>'+dur+'시간</b> (이송 '+(vol/rate).toFixed(1)+'h + 준비 '+ovh+'h)';
+  const R=future(),codes=R.map(r=>r.code[ck]);const out=[];
+  for(let i=0;i+dur<=R.length;i++){
+    if(codes[i]!='GO')continue;let ok=true;for(let j=i;j<i+dur;j++)if(codes[j]!='GO'&&codes[j]!='CONT'){ok=false;break}
+    if(!ok)continue;const last=out[out.length-1];if(last&&last.j==i-1){last.j=i;last.end=R[i+dur-1].t}else out.push({i,j:i,s:R[i].t,end:R[i+dur-1].t})}
+  if(!out.length){$('wins').innerHTML='<div class="win"><span class="pill p-NOGO">없음</span> 예보 기간('+R.length+'시간) 안에 '+dur+'시간 연속 작업할 수 있는 창이 없습니다.</div>';return}
+  const fmt=t=>t.slice(5,13).replace('T',' ')+'시';
+  $('wins').innerHTML=out.slice(0,6).map((w,k)=>{const hrs=w.j-w.i+1;const endT=new Date(new Date(w.end).getTime()+3600e3).toISOString();
+    return `<div class="win"><span class="pill ${k?'p-GO':'p-GO'}">${k==0?'가장 빠른 창':'창 '+(k+1)}</span><b>${fmt(w.s)}</b><span class="mu">~ 시작 가능 마지막 ${fmt(R[w.j].t)} (${hrs}시간 폭)</span><span class="mu sm">· ${fmt(w.s)} 시작 시 ${fmt(R[w.i+dur-1].t)} 종료</span></div>`}).join('');
+}
+function renderWarn(){
+  const W=D.warn||{};$('warnt').textContent=W.tmFc?('발표 '+String(W.tmFc).slice(4,6)+'/'+String(W.tmFc).slice(6,8)+' '+String(W.tmFc).slice(8,10)+':'+String(W.tmFc).slice(10,12)):'';
+  let h='';if(!W.tmFc)h='<div class="err">특보 자료를 받지 못했습니다. 기상청 특보를 직접 확인하세요.</div>';
+  else{h+=W.active&&W.active.length?`<div class="win"><span class="pill p-NOGO">발효</span><b>${esc(W.active.join(', '))}</b><span class="mu sm">${esc(W.zone)}</span></div>`:'<div class="win"><span class="pill p-GO">없음</span>동해남부앞바다(울산) 강풍·풍랑 특보 없음</div>';
+    for(const p of (W.pre||[]))h+=`<div class="win"><span class="pill p-CONT">예비</span>${esc(p.kind)} ${p.mon}/${p.day} ${p.h0}~${p.h1}시</div>`}
+  $('warnbox').innerHTML=h;
+  const R=future().slice(0,25);let ch='<div class="sm mu">조류 예보 최대값(울산신항·대왕암남측), 24시간</div><svg viewBox="0 0 500 70" width="100%" height="70">';
+  const mx=Math.max(60,...R.map(r=>r.cur||0));R.forEach((r,i)=>{if(r.cur==null)return;const hgt=r.cur/mx*55;ch+=`<rect x="${i*20+2}" y="${60-hgt}" width="16" height="${hgt}" fill="#4aa3ff" opacity=".75"><title>${r.t.slice(11,16)} ${Math.round(r.cur)}cm/s ${r.curd||''}</title></rect>`;if(i%3==0)ch+=`<text x="${i*20+2}" y="69">${r.t.slice(11,13)}시</text>`});
+  ch+=`<text x="420" y="10">최대 ${Math.round(mx)} cm/s</text></svg>`;$('curbox').innerHTML=ch;
+}
+function tipShow(e,html){const t=$('tip');t.innerHTML=html;t.style.display='block';t.style.left=Math.min(innerWidth-330,e.clientX+12)+'px';t.style.top=(e.clientY+14)+'px'}
+function tipHide(){$('tip').style.display='none'}
+function rowTip(r,ck){const mo=(r.mo||{})[ck];return `<b>${r.t.replace('T',' ')}</b> <span class="pill p-${r.code[ck]}">${LBL[r.code[ck]]}</span><br>풍속 ${f1(r.ws)}m/s (${esc(r.wsrc)}) · 파고 ${f1(r.hs)}m (원값 ${f1(r.hs_raw)}, 기상청 ${f1(r.hs_kma)})<br>주기 ${f1(r.tm)}s · 시정 ${r.vis==null?'—':Math.round(r.vis)+'m'} · 조류 ${r.cur==null?'—':Math.round(r.cur)+'cm/s'}${mo?'<br>변위 앞뒤 '+mo[0].toFixed(2)+' · 옆 '+mo[1].toFixed(2)+'m':''}${(r.why[ck]||[]).length?'<br>'+r.why[ck].map(esc).join('<br>'):''}`}
+function renderStrip(){
+  const ck=caseKey();const s=$('strip');s.innerHTML='';
+  D.rows.forEach(r=>{const e=document.createElement('span');e.style.background=C[r.code[ck]];if(r.t==D.now.row.t)e.className='now';
+    e.onmousemove=ev=>tipShow(ev,rowTip(r,ck));e.onmouseleave=tipHide;s.appendChild(e)});
+  const d=$('days');d.innerHTML='';const first=D.rows[0].t;const off=+first.slice(11,13);
+  if(off){const sp=document.createElement('span');sp.style.flex=24-off;d.appendChild(sp)}
+  for(let i=(off?24-off:0);i<D.rows.length;i+=24){const sp=document.createElement('span');sp.style.flex=Math.min(24,D.rows.length-i);sp.textContent=D.rows[i].t.slice(5,10);d.appendChild(sp)}
+}
+function renderChart(){
+  const ck=caseKey(),R=D.rows,n=R.length,W=1000,H=230,pl=34,pr=34,pt=8,pb=22,iw=W-pl-pr,ih=H-pt-pb;
+  const x=i=>pl+i/(n-1)*iw,yw=v=>pt+ih-(v/16)*ih,yh=v=>pt+ih-(v/4)*ih;
+  let s='';for(let v=0;v<=16;v+=4)s+=`<line x1="${pl}" x2="${W-pr}" y1="${yw(v)}" y2="${yw(v)}" stroke="#1c3354"/><text x="4" y="${yw(v)+4}">${v}</text><text x="${W-pr+4}" y="${yw(v)+4}">${(v/4).toFixed(0)}</text>`;
+  s+=`<line x1="${pl}" x2="${W-pr}" y1="${yw(8)}" y2="${yw(8)}" stroke="#4aa3ff" stroke-dasharray="5 4"/><line x1="${pl}" x2="${W-pr}" y1="${yw(5)}" y2="${yw(5)}" stroke="#4aa3ff" stroke-dasharray="2 4" opacity=".6"/><line x1="${pl}" x2="${W-pr}" y1="${yh(1)}" y2="${yh(1)}" stroke="#f0a33a" stroke-dasharray="5 4"/>`;
+  const ni=R.findIndex(r=>r.t==D.now.row.t);s+=`<line x1="${x(ni)}" x2="${x(ni)}" y1="${pt}" y2="${pt+ih}" stroke="#fff" opacity=".6"/>`;
+  for(let i=0;i<n;i+=24){const k=i+((24-+R[0].t.slice(11,13))%24);if(k<n)s+=`<text x="${x(k)+2}" y="${H-6}">${R[k].t.slice(5,10)}</text><line x1="${x(k)}" x2="${x(k)}" y1="${pt}" y2="${pt+ih}" stroke="#1c3354"/>`}
+  const path=(fn,col,w,dash)=>{let d='';R.forEach((r,i)=>{const v=fn(r);if(v==null||isNaN(v)){return}d+=(d&&fn(R[i-1])!=null?'L':'M')+x(i).toFixed(1)+' '+v.toFixed(1)});return `<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" ${dash?'stroke-dasharray="'+dash+'"':''}/>`};
+  s+=path(r=>r.ws==null?null:yw(Math.min(16,r.ws)),'#4aa3ff',1.8);
+  s+=path(r=>r.hs_kma==null?null:yh(Math.min(4,r.hs_kma)),'#c78bff',1.4,'3 2');
+  s+=path(r=>r.hs==null?null:yh(Math.min(4,r.hs)),'#f0a33a',2);
+  s+=path(r=>{const m=(r.mo||{})[ck];return m?yh(Math.min(4,Math.max(m[0]/1,m[1]/.75))):null},'#ffffff',1,'1 2');
+  const sv=$('chart');sv.innerHTML=s;sv.onmousemove=ev=>{const b=sv.getBoundingClientRect();const i=Math.round(((ev.clientX-b.left)/b.width*W-pl)/iw*(n-1));if(i>=0&&i<n)tipShow(ev,rowTip(R[i],ck))};sv.onmouseleave=tipHide;
+}
+function renderMap(){
+  if(!window.L){$('map').innerHTML='<div class="err">지도 라이브러리를 불러오지 못했습니다.</div>';return}
+  if(!map){map=L.map('map',{zoomControl:true}).setView([35.43,129.42],11);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:17,attribution:'© OpenStreetMap 기여자'}).addTo(map);layers=L.layerGroup().addTo(map)}
+  layers.clearLayers();const A=D.anchors;const occ=D.occupancy||{};
+  A.poly.forEach(p=>{const isE=p.n[0]=='E';L.polygon(p.p,{color:p.n=='E3'?'#f0a33a':isE?'#4aa3ff':'#5c7aa3',weight:p.n=='E3'?2.5:1.2,fillOpacity:.07}).bindTooltip(p.n+(p.n=='E3'?' 벙커링정박지':'')+' · '+(occ[p.n]||[]).length+'척').addTo(layers)});
+  A.circ.forEach(c=>{if(c.r)L.circle(c.c,{radius:c.r,color:c.type=='BUNKER_RING'?'#f0a33a':'#5c7aa3',weight:1,fillOpacity:.05,dashArray:c.type=='BUNKER_RING'?'4 3':null}).bindTooltip(c.n+(c.type=='BUNKER_RING'?' 벙커링 묘박지':'')).addTo(layers)});
+  let fresh=0;(D.ships||[]).forEach(s=>{const old=s.age==null||s.age>360;if(!old)fresh++;const mv=(s.sog||0)>=1;
+    const m=L.circleMarker([s.lat,s.lon],{radius:mv?4.5:3.5,color:old?'#55657d':mv?'#4aa3ff':'#e8eef7',weight:1,fillOpacity:old?.25:.85}).bindTooltip(`${esc(s.nm)}<br>${s.anch?esc(s.anch)+' · ':''}${f1(s.sog)}kn${s.drft?' · 흘수 '+s.drft+'m':''}<br>${s.age==null?'시각 미상':s.age<90?s.age+'분 전':Math.round(s.age/60)+'시간 전'}`);m.addTo(layers)});
+  Object.entries(D.obs||{}).forEach(([k,o])=>{if(o.lat)L.marker([o.lat,o.lon],{icon:L.divIcon({className:'',html:`<div style="background:#0b1624;border:1px solid #f0a33a;color:#f0a33a;border-radius:4px;padding:1px 4px;font-size:11px;white-space:nowrap">${esc(o.name.replace(' 파고부이','').replace(' 해양기상부이',' 부이'))} ${o.hs!=null?o.hs+'m':''}${o.ws!=null?' '+o.ws+'m/s':''}</div>`})}).addTo(layers)});
+  Object.values(D.currents||{}).forEach(c=>{if(c.lat)L.circleMarker([c.lat,c.lon],{radius:5,color:'#7fd3ff',fillOpacity:.2}).bindTooltip('조류예보 '+esc(c.name)).addTo(layers)});
+  L.circleMarker([D.site.lat,D.site.lon],{radius:6,color:'#f0a33a',fillColor:'#f0a33a',fillOpacity:1}).bindTooltip('판정 기준점(바람 격자)').addTo(layers);
+  $('aisinfo').textContent='AIS '+(D.ships||[]).length+'척 표시(6시간 이내 '+fresh+'척) · 흰 점 정지, 파란 점 항행, 회색 오래된 위치';
+  const order=['E3','E1','E2','B1-1','B1-2','B2-1','B2-2','B3-1','B3-2','M1','M2','M3','M4','M5','M6','M7','W1','T1','T2','T3'];
+  $('occ').innerHTML='<table><tr><th>정박지</th><th>척수</th><th>선박</th></tr>'+order.filter(k=>occ[k]||['E3','E1','E2'].includes(k)).map(k=>`<tr><td>${k}${k=='E3'?' <span class="mu sm">벙커링</span>':''}</td><td>${(occ[k]||[]).length}</td><td class="sm">${(occ[k]||[]).slice(0,4).map(esc).join(', ')}${(occ[k]||[]).length>4?' 외':''}</td></tr>`).join('')+'</table>';
+}
+function renderObs(){
+  const O=D.obs||{};let h='<table><tr><th>지점</th><th>시각</th><th>파고</th><th>바람</th></tr>';
+  for(const o of Object.values(O))h+=`<tr><td>${esc(o.name)}</td><td>${o.t.slice(11,16)}</td><td>${o.hs==null?'—':o.hs+'m'}</td><td>${o.ws==null?'—':o.ws+'m/s '+dirTxt(o.wd)}</td></tr>`;
+  const B=D.buoy_series||[];const lb=B[B.length-1];if(lb)h+=`<tr><td colspan="4" class="sm mu">울산 해양기상부이 최신 파주기 ${f1(lb.tp)}s · 파향 ${dirTxt(lb.wo)} · 최대파고 ${f1(lb.hmax)}m</td></tr>`;
+  $('obsbox').innerHTML=h+'</table>';
+}
+function renderVal(){
+  const V=D.validation;$('valinfo').textContent=V.station+' · 최근 30일 · 보정계수 '+V.factor+' (n='+V.n_factor+')';
+  const S=V.series.filter(r=>r[1]!=null);const W=700,H=210,pl=30,pr=8,pt=8,pb=20,iw=W-pl-pr,ih=H-pt-pb,n=V.series.length;
+  const mx=Math.max(2,...V.series.flatMap(r=>[r[1]||0,r[2]||0,r[3]||0]));const x=i=>pl+i/(Math.max(1,n-1))*iw,y=v=>pt+ih-v/mx*ih;
+  let s='';for(let v=0;v<=mx;v+=1)s+=`<line x1="${pl}" x2="${W-pr}" y1="${y(v)}" y2="${y(v)}" stroke="#1c3354"/><text x="4" y="${y(v)+4}">${v}m</text>`;
+  s+=`<line x1="${pl}" x2="${W-pr}" y1="${y(1)}" y2="${y(1)}" stroke="#f0a33a" stroke-dasharray="5 4"/>`;
+  const p=(idx,col,w,k=1,dash)=>{let d='';V.series.forEach((r,i)=>{if(r[idx]==null)return;d+=(d&&V.series[i-1]&&V.series[i-1][idx]!=null?'L':'M')+x(i).toFixed(1)+' '+y(r[idx]*k).toFixed(1)});return `<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" ${dash?'stroke-dasharray="'+dash+'"':''}/>`};
+  s+=p(2,'#7a6a55',1.2);s+=p(2,'#f0a33a',1.6,V.factor);s+=p(3,'#c78bff',1.4,1,'3 2');s+=p(1,'#ffffff',1.6);
+  for(let i=0;i<n;i+=Math.max(1,Math.floor(n/7)))s+=`<text x="${x(i)}" y="${H-5}">${V.series[i][0].slice(0,5)}</text>`;
+  $('vchart').innerHTML=s;
+  const row=(nm,st)=>st&&st.n>=3?`<tr><td>${nm}</td><td>${st.n}</td><td>${st.bias>0?'+':''}${st.bias}</td><td>${st.rmse}</td><td>${st.r??'—'}</td><td>${Math.round(st.agree*100)}%</td><td class="${st.miss?'bad':''}">${st.miss}</td></tr>`:`<tr><td>${nm}</td><td colspan="6" class="mu">비교 자료 누적 중(n=${st?st.n:0})</td></tr>`;
+  $('valtab').innerHTML='<table><tr><th>모델</th><th>시간수</th><th>편차(m)</th><th>RMSE(m)</th><th>상관</th><th>1.0m 판정 일치</th><th>위험 놓침</th></tr>'+row('MFWAM 원값',V.raw)+row('MFWAM 보정',V.corrected)+row('기상청 단기예보',V.kma)+'</table><div class="note">위험 놓침 = 실측은 1.0m 초과인데 모델은 1.0m 이하로 본 시간 수. 판정은 보정 파고를 쓰고, 기상청 예보가 1.0m를 넘으면 신규 접현을 보류해 놓침을 줄입니다.</div>';
+}
+function renderSrc(){
+  $('srcs').innerHTML='<table><tr><th>자료</th><th>상태</th><th>내용</th></tr>'+D.status.map(s=>`<tr><td class="sm">${esc(s.src)}</td><td><span class="pill ${s.ok?'p-GO':'p-NOGO'}">${s.ok?'정상':'실패'}</span></td><td class="sm mu">${esc(s.msg)}</td></tr>`).join('')+'</table>';
+  fetch('data/archive/runs.json?'+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(R=>{const ck=caseKey();const e=$('runs');e.innerHTML='';R.slice(0,96).forEach(r=>{const sp=document.createElement('span');sp.style.background=C[(r.v||{})[ck]]||C.HOLD;sp.onmousemove=ev=>tipShow(ev,`${r.t.replace('T',' ')}<br>${LBL[(r.v||{})[ck]]||'—'} · 자료 ${r.ok}/${r.total} · 파고 ${f1(r.hs)}m · 풍속 ${f1(r.ws)}m/s`);sp.onmouseleave=tipHide;e.appendChild(sp)})}).catch(()=>{});
+}
+$('case').onchange=()=>{localStorage.setItem('bs_case',caseKey());render()};
+['vol','rate','ovh'].forEach(id=>$(id).oninput=()=>D&&renderPlan());
+load();setInterval(load,5*60*1000);
+</script>
+</body>
+</html>
