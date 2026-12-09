@@ -236,7 +236,7 @@ def nowcast(S, var, thr, bi):
     return res
 
 
-def opsim(split=0.5, W=6, ws_thr=5.0, hs_thr=1.0, wind_rule='dnv', wave_rule='op', use_wind=False, nboot=2000):
+def opsim(split=0.5, W=6, ws_thr=5.0, hs_thr=1.0, wind_rule='dnv', wave_rule='op', use_wind=False, nboot=2000, block_days=1):
     """작업 시작 판정 모의(매시 시작 후보, 작업 W시간). 실측(간절곶 파고·울산 조위관측소(항내) 풍속)을 「정박지 실측」 대리로 쓴다.
     현행 대리 : 시작 시각 실측이 기준 이내(선장이 현장에서 보는 바람) AND 원 모델(선행 0일)이 작업 시간 내내 기준 이내
     B-STATION: 시작 시각 실측이 기준 이내 AND 실측을 동화한 보정 예보(바람 DNV α·파고 운영 기준선)가 작업 시간 내내 기준 이내
@@ -277,7 +277,8 @@ def opsim(split=0.5, W=6, ws_thr=5.0, hs_thr=1.0, wind_rule='dnv', wave_rule='op
             r[mode] = dict(go=len(go), aborted=len(ab), abort_rate=round(len(ab) / len(go), 3) if go else None, completed=len(go) - len(ab),
                            lost_windows=len(lost), days_with_abort=len({t[s][:10] for s in ab}))
         # 일 단위 블록 부트스트랩: 중단 수·놓친 창 수의 차이(B-STATION − 현행)
-        days = sorted({t[s][:10] for s in ss}); byday = {d: [s for s in ss if t[s][:10] == d] for d in days}
+        d0 = sorted({t[s][:10] for s in ss}); key = {d: d0[(d0.index(d) // block_days) * block_days] for d in d0}
+        days = sorted(set(key.values())); byday = {d: [s for s in ss if key[t[s][:10]] == d] for d in days}
         G = {m: {s for s in ss if judge(s, m)} for m in ('now', 'bst')}
         rng = np.random.default_rng(20261210); dab, dlost = [], []
         for _ in range(nboot):
@@ -285,7 +286,7 @@ def opsim(split=0.5, W=6, ws_thr=5.0, hs_thr=1.0, wind_rule='dnv', wave_rule='op
             a = {m: sum(1 for s in pick if s in G[m] and not ok_true[s]) for m in G}
             l = {m: sum(1 for s in pick if ok_true[s] and s not in G[m]) for m in G}
             dab.append(a['bst'] - a['now']); dlost.append(l['bst'] - l['now'])
-        r['boot'] = dict(n_days=len(days), d_aborted=[float(np.percentile(dab, 2.5)), float(np.percentile(dab, 97.5))],
+        r['boot'] = dict(n_days=len(d0), block_days=block_days, d_aborted=[float(np.percentile(dab, 2.5)), float(np.percentile(dab, 97.5))],
                          d_lost=[float(np.percentile(dlost, 2.5)), float(np.percentile(dlost, 97.5))])
         out[part] = r
     return out
