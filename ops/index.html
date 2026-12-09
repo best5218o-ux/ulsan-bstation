@@ -474,11 +474,11 @@ function hourState(S,k,ws,hs,P,c){const h=S.hours[k],L=S.limits;if(ws==null||hs=
   const hd=h.hs>0?hs/h.hs:1,mo=h.mo[c];
   if(h.warn||ws>=L.storm_ws||hs>=L.storm_hs)return'N';
   const c1=ws<=P.wsn&&hs<=P.hs;
-  const c2=P.rule=='jp12'&&mo&&mo[0]*hd<=L.surge*P.mo&&mo[1]*hd<=L.sway*P.mo;
+  const c2=P.rule=='jp12'&&ws<=L.unb_ws&&hs<=L.unb_hs&&mo&&mo[0]*hd<=L.surge*P.mo&&mo[1]*hd<=L.sway*P.mo;
   if(!(c1||c2))return'N';
   const hr=+h.t.slice(11,13),day=hr>=L.day[0]&&hr<L.day[1];
   const contact=day?P.wsc:Math.min(P.wsc,L.ws_contact);
-  if(h.soft||ws>contact||(!c1&&!P.meas))return'C';return'G'}
+  if(h.soft||ws>contact||hs>=1.0||(!c1&&!P.meas))return'C';return'G'}
 function simulate(S,P,start,N,seed){const R=rng(seed),res=S.resid.length?S.resid:[0],out={ok:0,n:0,abort:new Array(P.dur).fill(0),nostart:0};
   for(let i=0;i<N;i++){const m=Math.floor(R()*51),r=res[Math.floor(R()*res.length)];let ok=true,bad=-1;
     for(let j=0;j<P.dur;j++){const k=start+j;if(k>=S.hours.length){ok=false;bad=-2;break}const h=S.hours[k];

@@ -656,7 +656,7 @@ def main():
 
     live = dict(
         generated=now.isoformat(timespec='seconds'), run_sec=round(time.time() - t0, 1), health=health, version='B-STATION ops 3.0', cadence_min=5,
-        site=S.SITE, thresholds=dict(phase=E.PHASE, rule=E.RULE, skilled=E.SKILLED, ws_contact=E.WS_CONTACT, ws_contact_skilled=E.WS_CONTACT_SKILLED, ws_1=E.WS_1, hs=E.HS_MAX, vis=E.VIS_MIN, surge=E.LIM_SURGE, sway=E.LIM_SWAY, storm_ws=E.STORM_WS, storm_hs=E.STORM_HS, day=[E.DAY0, E.DAY1], src='일본 국토교통성 STS LNG 이송 가이드라인 제3회 개정(2025.3) p.16 §1.9', phase2=dict(note='숙련(§1.10) 판정 후 주간 접현 8m/s — 같은 이송 한계(① 또는 ②)')),
+        site=S.SITE, thresholds=dict(phase=E.PHASE, rule=E.RULE, skilled=E.SKILLED, ws_contact=E.WS_CONTACT, ws_contact_skilled=E.WS_CONTACT_SKILLED, ws_1=E.WS_1, hs=E.HS_MAX, vis=E.VIS_MIN, surge=E.LIM_SURGE, sway=E.LIM_SWAY, storm_ws=E.STORM_WS, storm_hs=E.STORM_HS, unb_ws=E.WS_UNBERTH, unb_hs=E.HS_UNBERTH, day=[E.DAY0, E.DAY1], src='일본 국토교통성 STS LNG 이송 가이드라인 제3회 개정(2025.3) p.16 §1.9', phase2=dict(note='숙련(§1.10) 판정 후 주간 접현 8m/s — 같은 이송 한계(① 또는 ②)')),
         cases=E.CASE_LABEL, status=status, warn=warn, obs=sea, dt=(res.get('dt') or [])[-6:], buoy_series=res.get('buoy') or [], obs_used=obs_used,
         now=dict(row=cur_row, verdict=verdict, verdict_p2=verdict_p2, real_heading=real_heading), rows=rows, validation=val, verification=verification,
         currents={k: dict(name=v['name'], lat=v['lat'], lon=v['lon']) for k, v in cur.items()}, hf=res.get('hf'),
@@ -725,7 +725,7 @@ def sim_block(rows, base, ensd, now):
         hrs.append(dict(t=h['t'], ws=h.get('ws'), hs=h.get('hs'), warn=bool(h.get('warn') or h.get('hyb_wave')), soft=soft_other, vis=h.get('vis'),
                         mo={c: (None if not (h.get('mo') or {}).get(c) else [round(h['mo'][c][0], 3), round(h['mo'][c][1], 3)]) for c in E.CASE_KEYS},
                         ens=em.get(k)))
-    return dict(hours=hrs, resid=rs, limits=dict(ws_contact=E.WS_CONTACT, ws_1=E.WS_1, hs=E.HS_MAX, vis=E.VIS_MIN, day=[E.DAY0, E.DAY1], storm_ws=E.STORM_WS, storm_hs=E.STORM_HS,
+    return dict(hours=hrs, resid=rs, limits=dict(ws_contact=E.WS_CONTACT, ws_1=E.WS_1, hs=E.HS_MAX, vis=E.VIS_MIN, day=[E.DAY0, E.DAY1], storm_ws=E.STORM_WS, storm_hs=E.STORM_HS, unb_ws=E.WS_UNBERTH, unb_hs=E.HS_UNBERTH,
                                                    surge=E.LIM_SURGE, sway=E.LIM_SWAY),
                 dnv=dict(a_hs=0.74, a_ws=0.80, src='DNV(2011) 표 4-2(예보 B급) — Gintautas·Sørensen DECOFF 보고서 표 9.1 재인용'))
 
