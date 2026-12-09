@@ -40,9 +40,18 @@ jobs:
           git config user.name "B-STATION"
           git config user.email "bstation-ops@users.noreply.github.com"
           git add ops/data/archive
+          git status --short ops/data/archive
           if ! git diff --cached --quiet; then
             git commit -m "운영 기록 $(TZ=Asia/Seoul date +%Y-%m-%dT%H:%M)"
-            for i in 1 2 3; do git pull --rebase -X ours && git push && break || sleep 5; done
+            ok=0
+            for i in 1 2 3; do
+              if git push origin HEAD:main; then ok=1; break; fi
+              git fetch origin main && git rebase -X theirs origin/main || git rebase --abort
+              sleep 5
+            done
+            [ "$ok" = 1 ] || { echo "::error::운영 기록 푸시 실패"; exit 1; }
+          else
+            echo "기록 변경 없음"
           fi
       - name: 게시 파일 준비
         run: |
