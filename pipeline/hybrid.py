@@ -39,7 +39,7 @@ def metrics(y, p, thr):
     hit = int(np.sum((y > thr) & (p > thr))); miss = int(np.sum((y > thr) & (p <= thr))); fa = int(np.sum((y <= thr) & (p > thr)))
     return dict(n=int(len(y)), bias=round(float(e.mean()), 3), rmse=round(float(np.sqrt((e * e).mean())), 3), mae=round(float(np.abs(e).mean()), 3),
                 r=round(float(np.corrcoef(y, p)[0, 1]), 3) if y.std() > 0 and p.std() > 0 else None,
-                hit=hit, miss=miss, fa=fa, csi=round(hit / (hit + miss + fa), 3) if hit + miss + fa else None, cost=MISS_W * miss + fa)
+                hit=hit, miss=miss, fa=fa, go=int(np.sum(p <= thr)), go_ok=int(np.sum((p <= thr) & (y <= thr))), csi=round(hit / (hit + miss + fa), 3) if hit + miss + fa else None, cost=MISS_W * miss + fa)
 
 
 def brier(y, prob, thr):
@@ -185,7 +185,8 @@ def prepare(S, L, var):
     return X, F, names, names.index(cfg['base'])
 
 
-OP_FACTOR = dict(wave=0.92, wind=1.0)   # 운영 2.x 기준선: MFWAM×0.92 / ECMWF IFS 그대로
+OP_FACTOR = dict(wave=0.92, wind=1.0)
+DNV_ALPHA = dict(wave=0.74, wind=0.80)   # 운영 2.x 기준선: MFWAM×0.92 / ECMWF IFS 그대로
 
 
 # ── 전진 검증(walk-forward): 매주 그 전까지 자료로 다시 학습해 다음 1주를 예측 ──────
@@ -222,6 +223,8 @@ def backtest(var, weeks=6, val_days=21):
         R = dict(members=[LABEL[m] for m in names], picks=picks,
                  **{k: metrics(y[te_all], P[k][te_all], thr) for k in ('op', 'raw_mean', 'mos', 'stack', 'gbm', 'point', 'decision')},
                  brier=brier(y[te_all], P['prob'][te_all], thr))
+        # 국제 표준 비교: DNV α 방식(한도 × α, 단일 예보) — α 파고 0.74·바람 0.80 (DNV 2011 표 4-2, 예보 B급)
+        R['dnv'] = metrics(y[te_all], P['op'][te_all] / DNV_ALPHA[var], thr)
         clim = np.nanmean((y[:last - weeks * 168] > thr).astype(float))
         R['brier_clim'] = brier(y[te_all], np.full(te_all.sum(), clim), thr)
         res['leads'][str(L)] = R

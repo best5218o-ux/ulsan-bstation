@@ -493,7 +493,7 @@ def main():
         currents={k: dict(name=v['name'], lat=v['lat'], lon=v['lon']) for k, v in cur.items()}, hf=res.get('hf'),
         rww3=rww3 or None, hybrid=dict(state=hyb, report=_report_lite(HY_REPORT_CACHE())), sfc=(res.get('sfc') or [])[-6:], grid=(res.get('grid') or [])[-6:],
         ships=ships, occupancy=occ, sts=dict(now=pairs_now, events=events[:50], summary=ST.summary(events)),
-        ens=ens_out, alerts=al[:20], push_sent=sent, anchors=ANCH, vil_base=(res.get('vil') or {}).get('base'))
+        ens=ens_out, sim=sim_block(rows, base, ensd, now), alerts=al[:20], push_sent=sent, anchors=ANCH, vil_base=(res.get('vil') or {}).get('base'))
     jsave(os.path.join(OUT, 'live.json'), live)
 
     runs = jload(os.path.join(ARC, 'runs.json'), [])
@@ -504,6 +504,35 @@ def main():
                           now=verdict[ck]['code'], corr=[corr['method'], round(corr['f'], 3)], q95=q95, ens=bool(ens_out), sts=len(pairs_now),
                           win=first_win, p6=p6, alerts=len(new_alerts)), ensure_ascii=False))
     return live
+
+
+def sim_block(rows, base, ensd, now):
+    """콘솔 시뮬레이터용 자료(앞 168시간): 결정론 값·선종별 변위·소프트 제한 여부, ECMWF ENS 51 구성원 풍속, 파고 잔차 분포."""
+    fut = [h for h in rows if E.parse_t(h['t']) >= base][:168]
+    if not fut:
+        return None
+    em = {}
+    if ensd:
+        ti = {t: i for i, t in enumerate(ensd['time'])}
+        for k, h in enumerate(fut):
+            i = ti.get(h['t'])
+            em[k] = [None if i is None or ensd['ws'][m][i] is None else round(ensd['ws'][m][i], 1) for m in range(ensd['n'])]
+    H = _HYB.get('wave') or {}
+    rs = []
+    if H:
+        r0 = H[0]['resid']
+        rs = [round(float(r0[int((j + 0.5) / 200 * len(r0))]), 3) for j in range(200)]
+    hrs = []
+    for k, h in enumerate(fut):
+        soft_other = bool(h.get('warn_unknown') or h.get('pre') or (h.get('vis') is not None and h['vis'] < E.VIS_MIN)
+                          or (h.get('hs_kma') is not None and h['hs_kma'] > E.HS_MAX) or (h.get('hs_rww3c') is not None and h['hs_rww3c'] > E.HS_MAX)
+                          or h.get('swell') or h.get('hyb_wind5'))
+        hrs.append(dict(t=h['t'], ws=h.get('ws'), hs=h.get('hs'), warn=bool(h.get('warn') or h.get('hyb_wave')), soft=soft_other, vis=h.get('vis'),
+                        mo={c: (None if not (h.get('mo') or {}).get(c) else [round(h['mo'][c][0], 3), round(h['mo'][c][1], 3)]) for c in E.CASE_KEYS},
+                        ens=em.get(k)))
+    return dict(hours=hrs, resid=rs, limits=dict(ws_cont=E.WS_CONT, ws_night=E.WS_NIGHT, hs=E.HS_MAX, vis=E.VIS_MIN, day=[E.DAY0, E.DAY1],
+                                                   surge=motion.LIMIT_SURGE, sway=motion.LIMIT_SWAY),
+                dnv=dict(a_hs=0.74, a_ws=0.80, src='DNV(2011) 표 4-2(예보 B급) — Gintautas·Sørensen DECOFF 보고서 표 9.1 재인용'))
 
 
 def HY_REPORT_CACHE():

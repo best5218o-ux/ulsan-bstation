@@ -4,3 +4,5 @@ __pycache__/
 ops/data/live.json
 ops/data/cache/
 ops/data/train/hindcast.json
+ops/data/train/obs_nation.json
+ops/data/train/hindcast_nation.json
