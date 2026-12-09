@@ -456,15 +456,16 @@ WIND_MODELS = ['ecmwf_ifs025', 'gfs_seamless', 'icon_seamless', 'jma_seamless', 
 WAVE_MODELS = ['meteofrance_wave', 'ecmwf_wam025', 'ncep_gfswave025', 'gwam']
 
 
-def multi_models(days=7):
-    src = '다중 물리모델(바람 6·파고 4)'
+def multi_models(days=7, wind_pt=None, wave_pt=None, src='다중 물리모델(바람 6·파고 4)'):
+    sea_cell = wave_pt is not None   # 관측소 지점 조회는 전국 학습(hindcast_nation)과 같이 바다 격자 선택
+    wind_pt = wind_pt or SITE; wave_pt = wave_pt or WAVE_PT
     try:
         w = json.loads(_get('https://api.open-meteo.com/v1/forecast', dict(
-            latitude=SITE['lat'], longitude=SITE['lon'], hourly='wind_speed_10m,wind_direction_10m', models=','.join(WIND_MODELS),
+            latitude=wind_pt['lat'], longitude=wind_pt['lon'], hourly='wind_speed_10m,wind_direction_10m', models=','.join(WIND_MODELS),
             past_days=1, forecast_days=days, wind_speed_unit='ms', timezone='Asia/Seoul'), timeout=60))['hourly']
         m = json.loads(_get('https://marine-api.open-meteo.com/v1/marine', dict(
-            latitude=WAVE_PT['lat'], longitude=WAVE_PT['lon'], hourly='wave_height,wave_direction', models=','.join(WAVE_MODELS),
-            past_days=1, forecast_days=days, timezone='Asia/Seoul'), timeout=60))['hourly']
+            latitude=wave_pt['lat'], longitude=wave_pt['lon'], hourly='wave_height,wave_direction', models=','.join(WAVE_MODELS),
+            past_days=1, forecast_days=days, timezone='Asia/Seoul', **(dict(cell_selection='sea') if sea_cell else {})), timeout=60))['hourly']
         out = {}
         for i, t in enumerate(w['time']):
             out[t] = dict(wind={k: w.get(f'wind_speed_10m_{k}', [None] * (i + 1))[i] for k in WIND_MODELS},

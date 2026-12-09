@@ -19,6 +19,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 OBS = os.path.join(ROOT, 'ops', 'data', 'train', 'obs_nation.json')
 HC = os.path.join(ROOT, 'ops', 'data', 'train', 'hindcast_nation.npz')
 OUT = os.path.join(ROOT, 'ops', 'data', 'train', 'nation_report.json')
+MODELS = os.path.join(ROOT, 'ops', 'data', 'train', 'nation_models.pkl')
 TARGET = dict(wave='22483', wind='695851')
 THR = dict(wave=1.0, wind=5.0)
 OPF = dict(wave=0.92, wind=1.0)
@@ -102,14 +103,75 @@ def run(var, weeks=6, leads=(0, 1, 2, 3, 4, 5), other_cap=80000, seed=0):
             gz = HistGradientBoostingRegressor(**kw).fit(Foz, yoz); P['zero'][te_idx] = gz.predict(Ftz)
         te = ~np.isnan(P['local']) & ~np.isnan(yu)
         out['leads'][str(L)] = {k: H.metrics(yu[te], v[te], thr) for k, v in P.items()}
+        out.setdefault('_resid', {})[str(L)] = np.sort(yu[te] - P['pooled'][te]).round(3).tolist()   # 시험 주간(표본 밖) 잔차 → 운영 확률·구간
         r = out['leads'][str(L)]
         print(var, L, {k: (r[k].get('rmse'), r[k].get('cost')) for k in r}, flush=True)
     return out
 
 
+def deploy_plan(R, cur):
+    """선행시간별 운영 채택: 현재 운영 방식(cur: wave=op, wind=local) 대비 점 3%·판정 5% 이상 좋아야 전국 모델로 바꾼다."""
+    plan = {}
+    for L, m in R['leads'].items():
+        c = m[cur]; p = m['pooled']
+        plan[L] = dict(point='pooled' if p['rmse'] <= 0.97 * c['rmse'] else cur,
+                       decision='pooled' if p['cost'] <= 0.95 * c['cost'] else cur,
+                       d_rmse=round(100 * (p['rmse'] / c['rmse'] - 1), 1), d_cost=round(100 * (p['cost'] / max(c['cost'], 1) - 1), 1),
+                       d_miss=int(p['miss'] - c['miss']), d_fa=int(p['fa'] - c['fa']))
+    return plan
+
+
+def train_final(var, resid):
+    """운영용 전국 통합 모델: 지금까지의 모든 자료(울산 행 3배)로 선행시간별 학습. 울산 지점 특성·확률용 잔차를 함께 저장."""
+    from sklearn.ensemble import HistGradientBoostingRegressor
+    sts, T, Y, X, Dd, meta = load(var)
+    tgt = sts.index(TARGET[var]); hour = np.array([int(t[11:13]) for t in T]); nT = len(T)
+    kw = dict(max_iter=200, learning_rate=0.05, max_leaf_nodes=31, min_samples_leaf=40, l2_regularization=1.0, random_state=0)
+    rs = np.random.RandomState(0); allidx = np.arange(nT); out = {}
+    for L in range(6):
+        clim = np.nanmean(X[:, 0, L, :], 1)
+        bias = np.array([np.nanmean(Y[s] - X[s, 0, L]) if np.sum(~np.isnan(Y[s] - X[s, 0, L])) > 48 else np.nan for s in range(len(sts))])
+        Fo, yo, Fu, yu = [], [], None, None
+        for s in range(len(sts)):
+            ok = allidx[~np.isnan(Y[s]) & ~np.isnan(X[s, 0, L])]
+            if len(ok) < 100:
+                continue
+            F = feats(X, Dd, meta, L, s, ok, hour, clim, bias)
+            if s == tgt:
+                Fu, yu = F, Y[s, ok]
+            else:
+                Fo.append(F); yo.append(Y[s, ok])
+        Fo = np.vstack(Fo); yo = np.concatenate(yo)
+        if len(yo) > 80000:
+            k = rs.choice(len(yo), 80000, replace=False); Fo, yo = Fo[k], yo[k]
+        g = HistGradientBoostingRegressor(**kw).fit(np.vstack([Fo, Fu, Fu, Fu]), np.concatenate([yo, yu, yu, yu]))
+        out[L] = dict(gb=g, clim=float(clim[tgt]), bias=float(bias[tgt]), resid=np.array(resid[str(L)]), n=int(len(yo) + 3 * len(yu)))
+    m = meta[tgt]
+    return dict(models=out, meta=dict(lat=m['lat'], lon=m['lon'], type=m['type'], name=m.get('name')), station=TARGET[var], thr=THR[var], types=TYPES)
+
+
+def features_live(M, L, members, direction, hour):
+    """운영 1시간치 특성 — 학습 feats()와 같은 순서·정의."""
+    x = np.array([members], float)
+    if np.isnan(x).all():
+        return None
+    x = np.where(np.isnan(x), np.nanmean(x), x)
+    d = np.radians(0.0 if direction is None else direction)
+    m = M['meta']; ty = [1.0 if m['type'] == k else 0.0 for k in M['types']]; md = M['models'][L]
+    return np.column_stack([x, x.mean(1), x.std(1), [np.sin(d)], [np.cos(d)], [np.sin(2 * np.pi * hour / 24)], [np.cos(2 * np.pi * hour / 24)],
+                            [m['lat']], [m['lon']], np.array([ty]), [md['clim']], [md['bias']]])
+
+
 def main():
+    import pickle, sklearn
     t0 = time.time()
     rep = dict(wave=run('wave'), wind=run('wind'))
+    rep['plan'] = dict(wave=deploy_plan(rep['wave'], 'op'), wind=deploy_plan(rep['wind'], 'local'))
+    fin = dict(wave=train_final('wave', rep['wave'].pop('_resid')), wind=train_final('wind', rep['wind'].pop('_resid')))
+    fin['plan'] = rep['plan']; fin['sklearn'] = sklearn.__version__
+    pickle.dump(fin, open(MODELS, 'wb'))
+    rep['stations'] = dict(wave=fin['wave']['meta'], wind=fin['wind']['meta'])
+    rep['n_rows'] = {v: {L: fin[v]['models'][L]['n'] for L in range(6)} for v in ('wave', 'wind')}
     rep['sec'] = round(time.time() - t0)
     import datetime as dt
     rep['made'] = dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).isoformat(timespec='minutes')

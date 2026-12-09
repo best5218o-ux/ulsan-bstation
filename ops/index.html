@@ -123,6 +123,7 @@ footer{max-width:1320px;margin:0 auto;padding:4px 14px 30px;color:var(--mu);font
     <div id="hybflow" class="hflow"></div>
     <div class="hgrid"><div id="hybwave"></div><div id="hybwind"></div></div>
     <div class="hgrid"><div id="hybnudge"></div><div id="hybnote"></div></div>
+    <div id="hybnation" style="margin-top:12px"></div>
   </section>
   <section class="card c12" id="simcard">
     <h2>운영 시뮬레이터 <small>앙상블 51개 × 실측 오차 분포로 수천 가지 날씨를 만들어 작업을 끝까지 돌려 봅니다 — 기준·예보 오차를 바꿔 보는 「만약에」 실험</small></h2>
@@ -225,7 +226,7 @@ function render(){
   $('upd').innerHTML='판정 '+D.generated.slice(5,16).replace('T',' ')+' ('+age+'분 전 · '+(D.cadence_min||30)+'분 주기)'+(age>Math.max(20,(D.cadence_min||30)*3)?' <b class="bad">· 갱신 지연</b>':'');
   if(!$('case').options.length){for(const[k,v]of Object.entries(D.cases)){const o=document.createElement('option');o.value=k;o.textContent=v;$('case').appendChild(o)}
     const sv=localStorage.getItem('bs_case');if(sv&&D.cases[sv])$('case').value=sv}
-  renderNow();renderPlan();renderWarn();renderStrip();renderPStrip();renderChart();renderMap();renderObs();renderVal();renderSrc();renderSTS();renderVer();renderAlerts();renderHybrid();simInit();
+  renderNow();renderPlan();renderWarn();renderStrip();renderPStrip();renderChart();renderMap();renderObs();renderVal();renderSrc();renderSTS();renderVer();renderAlerts();renderHybrid();renderNation();simInit();
   $('foot').innerHTML='자료: 기상청 단기예보·초단기예보·기상특보(공공데이터포털), 기상청 API허브 해양관측(간절곶 파고부이·울산 해양기상부이·울산 등표), 국립해양조사원 조류예보, 울산항만공사 선박위치정보(AIS)·정박지 정보, Open-Meteo(ECMWF IFS·Météo-France MFWAM), 바탕지도 © OpenStreetMap 기여자. '+esc(D.version)+' · 5분 주기 자동 판정(GitHub Actions 연쇄 실행) · 처리시간 '+D.run_sec+'초';
 }
 function renderNow(){
@@ -384,7 +385,21 @@ function renderHybrid(){
   $('hybnudge').innerHTML=n+'</table>'+dn+'<div class="note">결론: 울산 실측으로 다시 정한 α(파고 0.74~0.78·바람 0.80~0.83)가 DNV 표 값과 거의 같아, 국제 표준 α가 이 해역에 맞음을 실측으로 확인했습니다. 하이브리드 예측에 α를 적용하면 허용 시간은 늘지만 놓침도 늘어 채택하지 않았습니다. 그래서 운영 판정은 1시간 뒤부터의 예보로 신규 접현을 계획할 때 DNV α 여유(파고 0.74m·풍속 6.4m/s·야간 4.0m/s)를 적용하고, 하이브리드는 예측 정확도(바람 오차 −20%, 실측 동화 1~3시간 파고 오차 −27~48%)에 씁니다.</div>';
   $('hybnote').innerHTML=`<div class="note" style="margin-top:0">학습 자료는 모두 실제 값입니다 — 각 모델이 실제로 발표했던 과거 예보(선행 0~5일, Open-Meteo Previous Runs)와 기상청 실측 100일. 매주 그 전까지 자료로 다시 학습해 다음 한 주를 맞혀 보는 <b>전진 검증</b>으로 평가하고, 기준선보다 확실히 나아진 선행일·층만 운영에 켭니다(나머지는 기준선 유지).</div>
   <div class="note">판정 비용 = 5×위험 놓침 + 오경보(시간). 바람 판정 임계는 학습 실측 지점(울산 등표)의 야간 접현 기준 5m/s입니다. 안전 쪽 규칙: 하이브리드 바람은 기상청 예보보다 <b>높을 때만</b> 판정에 반영하고, 파고는 실측 동화 값으로 바꿉니다.</div>
-  <div class="note">바람은 6개 모델 결합만으로 오차가 약 20% 줄었습니다. 파고는 기존 보정 MFWAM이 이미 강해 결합 이득이 작고, 이득이 확인된 선행일에만 하이브리드를 씁니다. 대신 실측 동화로 1시간 앞 파고 오차가 약 절반이 됩니다.</div>`;
+  <div class="note">바람은 6개 모델 결합만으로 오차가 약 20% 줄었습니다. 파고는 기존 보정 MFWAM이 이미 강해 울산 자료만으로는 결합 이득이 작았습니다 — 이 벽은 아래 전국 통합 학습으로 넘었습니다. 대신 실측 동화로 1시간 앞 파고 오차가 약 절반이 됩니다.</div>`;
+}
+let NATREP=null;
+function renderNation(){
+  const go=R=>{const S=((D.hybrid||{}).state||{}).nation||{};const lab={op:'운영 기준선',local:'울산 단독 학습',pooled:'전국 통합',pooled_cal:'전국+울산 재보정',zero:'울산 제외(처음 가는 항만)'};
+    const st=R.stations||{};let h=`<h3 style="margin:0 0 4px;font-size:15px">전국 통합 학습 — 전국 해양관측소 ${R.wave.n_stations}곳으로 배우고 울산에서 시험 <small class="mu">${R.made.replace('T',' ')} · 매주 일요일 갱신</small></h3>
+    <div class="sm mu" style="margin-bottom:6px">같은 울산 시험 6주(시험 주 이전 자료만 학습). 칸 = RMSE · 판정비용(놓침/오경보). 운영 상태: ${S.on?`<b style="color:var(--go)">켜짐</b> — 지금 168시간 중 파고 ${S.used.wave}시간·바람 ${S.used.wind}시간에 전국 모델 사용`:(S.err?'꺼짐('+S.err+')':'모델 내려받는 중 — 그동안 울산 단독 방식')}</div><div class="hgrid">`;
+    for(const V of ['wave','wind']){const B=R[V],P=(R.plan||{})[V]||{};h+=`<div><div class="sm"><b>${V=='wave'?'유의파고 (간절곶 파고부이, 1.0m)':'풍속 (울산 등표, 5m/s)'}</b></div><table><tr><th>선행</th>${Object.keys(lab).map(k=>`<th>${lab[k]}</th>`).join('')}<th>운영</th></tr>`;
+      for(const L of ['0','1','2','3','4','5']){const x=B.leads[L];if(!x)continue;const best=Math.min(...Object.keys(lab).map(k=>x[k].rmse));
+        h+=`<tr><td>${L}일</td>${Object.keys(lab).map(k=>`<td${x[k].rmse==best?' style="font-weight:700"':''}>${x[k].rmse} · ${x[k].cost}<span class="mu">(${x[k].miss}/${x[k].fa})</span></td>`).join('')}<td>${P[L]?`<span class="tag ${P[L].point=='pooled'?'tag-h':'tag-o'}">점 ${P[L].point=='pooled'?'전국':'현행'}</span> <span class="tag ${P[L].decision=='pooled'?'tag-h':'tag-o'}">판정 ${P[L].decision=='pooled'?'전국':'현행'}</span>`:'—'}</td></tr>`}
+      h+='</table></div>'}
+    h+=`</div><div class="note">2026-12-09 첫 결과 기준 결론 ① 파고: 전국 통합이 6개 선행일 모두에서 울산 단독·기준선보다 정확했습니다. 위험 놓침(실제 1.0m 초과인데 허용)이 선행 0일 32→8시간, 3일 46→19시간으로 줄었습니다 — 울산 단독 학습으로는 넘지 못한 파고 벽을 다른 해역의 사례가 넘게 해 줬습니다. ② 바람: 울산 단독 대비 RMSE 2~5% 추가 개선. ③ 울산을 아예 빼고 학습한 모델은 편향(+0.2~0.3m, +1m/s)이 커서 그대로는 못 씁니다 — 처음 가는 항만도 몇 주 실측으로 지점 편차만 잡으면 된다는 뜻이며, 이것이 다른 항만 확산의 조건입니다.</div>`;
+    $('hybnation').innerHTML=h};
+  if(NATREP)return go(NATREP);
+  fetch('data/train/nation_report.json?'+Date.now()).then(r=>r.ok?r.json():null).then(R=>{if(R&&R.wave){NATREP=R;go(R)}}).catch(()=>{});
 }
 let SIMINIT=false;
 function simInit(){

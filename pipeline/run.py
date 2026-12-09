@@ -6,6 +6,7 @@
 import concurrent.futures as cf
 import datetime as dt
 import hashlib, json, math, os, sys, time
+import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import alerts as A   # noqa: E402
@@ -25,7 +26,7 @@ ANCH = json.load(open(os.path.join(os.path.dirname(__file__), 'anchors.json')))
 SITE_URL = 'https://best5218o-ux.github.io/ulsan-bstation/ops/'
 FRESH_MIN = 90
 SPAN_PAST, SPAN_FUT = 48, 168
-TTL = dict(sea=5, dt=5, ais=5, warn=5, ultra=10, vil=30, buoy=30, hf=20, nvgt=30, cur=360, om=60, ens=180, prev=720, rww3=180, sfc=10, grid=5, mm=60)
+TTL = dict(sea=5, dt=5, ais=5, warn=5, ultra=10, vil=30, buoy=30, hf=20, nvgt=30, cur=360, om=60, ens=180, prev=720, rww3=180, sfc=10, grid=5, mm=60, mmst=60)
 
 
 def jload(p, d):
@@ -105,6 +106,42 @@ def hf_near(hf, lat, lon, k=4):
 
 
 _HYB = {}
+NATION_PKL = os.path.join(ROOT, 'ops', 'data', 'train', 'nation_models.pkl')
+_NAT = {}
+
+
+def nation_models():
+    """전국 통합 학습 모델(주 1회 nation.yml이 갱신) — 파일이 바뀌었을 때만 다시 읽는다. 없거나 깨지면 None."""
+    try:
+        mt = os.path.getmtime(NATION_PKL)
+    except OSError:
+        return None
+    if _NAT.get('mt') != mt:
+        try:
+            import pickle, sklearn
+            M = pickle.load(open(NATION_PKL, 'rb'))
+            _NAT.update(mt=mt, M=M if M.get('sklearn') == sklearn.__version__ else None,
+                        err=None if M.get('sklearn') == sklearn.__version__ else f"scikit-learn 판 불일치({M.get('sklearn')}≠{sklearn.__version__})")
+        except Exception as e:  # noqa: BLE001
+            _NAT.update(mt=mt, M=None, err=str(e))
+    return _NAT.get('M')
+
+
+def nation_point(M, var, L, o, hour):
+    """관측소 지점 다중모델 예보 o 로 전국 통합 모델 예측(점·초과확률)."""
+    import nation as NA
+    V = M[var]; md = V['models'][L]
+    names = S.WAVE_MODELS if var == 'wave' else S.WIND_MODELS
+    mem = [((o.get('wave') if var == 'wave' else o.get('wind')) or {}).get(k) for k in names]
+    mem = [math.nan if v is None else v for v in mem]
+    F = NA.features_live(V, L, mem, o.get('wdir') if var == 'wave' else o.get('wd'), hour)
+    if F is None:
+        return None
+    pt = max(0.0, float(md['gb'].predict(F)[0]))
+    rs = md['resid']
+    p = round(float(1 - (rs <= V['thr'] - pt).mean()), 3) if len(rs) >= 30 else None
+    return dict(point=round(pt, 2), prob=p, lo=round(max(0, pt + float(np.quantile(rs, 0.025))), 2), hi=round(pt + float(np.quantile(rs, 0.975)), 2))
+
 
 
 def hybrid_models(now):
@@ -125,8 +162,11 @@ def hybrid_models(now):
     return _HYB
 
 
-def apply_hybrid(rows, base, mm, sea, now):
+def apply_hybrid(rows, base, mm, sea, now, mmst=None):
     H = hybrid_models(now)
+    NM = nation_models() if mmst else None
+    npl = (NM or {}).get('plan') or {}
+    nat_used = dict(wave=0, wind=0)
     rep = H.get('report') or {}
     plan = rep.get('plan') or {}
     nud = rep.get('nudge') or {}
@@ -153,6 +193,23 @@ def apply_hybrid(rows, base, mm, sea, now):
             h['_bw_off'] = h['_bw'] - a['point']
         if b:
             h['_bv'] = b['point']
+        # 전국 통합 모델(울산 시험 주간에서 현 방식보다 점 3%·판정 5% 이상 좋았던 선행시간만)
+        o2 = (mmst or {}).get(h['t'])
+        if NM and o2:
+            d = E.parse_t(h['t'])
+            for var, key in (('wave', '_bw'), ('wind', '_bv')):
+                pl = (npl.get(var) or {}).get(str(L), {})
+                if pl.get('point') != 'pooled' and pl.get('decision') != 'pooled':
+                    continue
+                try:
+                    q = nation_point(NM, var, L, o2, d.hour)
+                except Exception as e:  # noqa: BLE001  — 전국 모델 오류는 운영을 멈추지 않는다(기존 방식 유지)
+                    _NAT['err'] = f'예측 오류: {e}'; q = None
+                if not q:
+                    continue
+                h['_nat_' + var] = dict(q, dec=pl.get('decision') == 'pooled', pt=pl.get('point') == 'pooled')
+                if pl.get('point') == 'pooled' and h.get(key) is not None:
+                    h[key] = q['point']; nat_used[var] += 1
     rmap = {h['t']: h for h in rows}
 
     # L4 실측 동화: 최신 실측 시각의 (같은 계열) 예측 오차를 지수 감쇠로 앞 시간들에 더한다
@@ -181,6 +238,16 @@ def apply_hybrid(rows, base, mm, sea, now):
                 pt = max(0.0, pt + ew * math.exp(-(d - tw).total_seconds() / 3600 / tau_w))
             sh = pt - a['point']
             h['hs_hyb'] = round(pt, 2); h['p_hs'] = HY.prob_at(H['wave'], L, pt); h['hs_pi'] = [round(max(0, a['lo'] + sh), 2), round(a['hi'] + sh, 2)]
+            nw = h.get('_nat_wave')
+            if nw:
+                h['hs_nat'] = nw['point']
+                if nw['pt']:
+                    sh2 = pt - nw['point']
+                    h['p_hs'] = round(float(1 - (NM['wave']['models'][L]['resid'] <= NM['wave']['thr'] - pt).mean()), 3)
+                    h['hs_pi'] = [round(max(0, nw['lo'] + sh2), 2), round(nw['hi'] + sh2, 2)]
+                vn = nw['point'] + (pt - h['_bw'])      # 전국 모델 점 + 같은 실측 동화량
+                if nw['dec'] and vn > NM['wave']['thr'] and d >= base:
+                    h['hyb_wave'] = dict(p=round(float(1 - (NM['wave']['models'][L]['resid'] <= NM['wave']['thr'] - vn).mean()), 3), v=round(vn, 2), src='전국 통합')
             if d >= base:
                 h['hs'] = round(pt, 2)
             if pl_w.get('decision') == 'hybrid' and a['exceed'] and d >= base:
@@ -190,14 +257,24 @@ def apply_hybrid(rows, base, mm, sea, now):
             if ev is not None and d >= tv:
                 pv = max(0.0, pv + ev * math.exp(-(d - tv).total_seconds() / 3600 / tau_v))
             h['ws_hyb'] = round(pv, 1); h['p_ws5'] = HY.prob_at(H['wind'], L, pv)
+            nv = h.get('_nat_wind')
+            if nv:
+                h['ws_nat'] = nv['point']
+                if nv['pt']:
+                    h['p_ws5'] = round(float(1 - (NM['wind']['models'][L]['resid'] <= NM['wind']['thr'] - pv).mean()), 3)
+                vn = nv['point'] + (pv - h['_bv'])
+                if nv['dec'] and vn > NM['wind']['thr'] and d >= base:
+                    h['hyb_wind5'] = dict(p=round(float(1 - (NM['wind']['models'][L]['resid'] <= NM['wind']['thr'] - vn).mean()), 3), v=round(vn, 1), src='전국 통합')
             if d >= base and pl_v.get('point') == 'hybrid' and (h.get('ws') is None or pv > h['ws']):
                 h['ws'] = round(pv, 1); h['wsrc'] = (h.get('wsrc') or '') + '→하이브리드'
             if pl_v.get('decision') == 'hybrid' and b['exceed'] and d >= base:
                 h['hyb_wind5'] = dict(p=b['prob'], v=b['dv'])
         n_used += 1
     for h in rows:
-        h.pop('_bw', None); h.pop('_bw_off', None); h.pop('_bv', None)
-    return dict(on=True, hours=n_used, train_sec=H.get('sec'), nudge=dict(wave=dict(e0=round(ew, 2) if ew is not None else None, tau=tau_w),
+        h.pop('_bw', None); h.pop('_bw_off', None); h.pop('_bv', None); h.pop('_nat_wave', None); h.pop('_nat_wind', None)
+    return dict(on=True, hours=n_used, train_sec=H.get('sec'),
+                nation=dict(on=bool(NM), used=nat_used, err=_NAT.get('err'), plan=npl) if (NM or _NAT.get('err')) else dict(on=False),
+                nudge=dict(wave=dict(e0=round(ew, 2) if ew is not None else None, tau=tau_w),
                                                                          wind=dict(e0=round(ev, 2) if ev is not None else None, tau=tau_v)))
 
 
@@ -213,6 +290,8 @@ def main():
         'ens': lambda: S.ensemble(7), 'prev': lambda: S.previous_runs(30),
         'rww3': lambda: S.kma_rww3(hub, now), 'sfc': lambda: S.kma_sfc_ulsan(hub, now), 'grid': lambda: S.kma_grid_e3(hub, now),
         'mm': lambda: S.multi_models(7),
+        'mmst': lambda: (S.multi_models(7, wind_pt=nation_models()['wind']['meta'], wave_pt=nation_models()['wave']['meta'],
+                                        src='다중 물리모델(관측소 지점, 전국 통합 모델 입력)') if nation_models() else (None, S._st('다중 물리모델(관측소 지점)', True, 0, '전국 모델 없음 — 생략'))),
         'buoy': lambda: S.kma_buoy_series(hub, (now - dt.timedelta(hours=3)).strftime('%Y%m%d%H%M'), now.strftime('%Y%m%d%H%M')),
     }
     res, status = {}, []
@@ -344,7 +423,7 @@ def main():
         if not res.get('warn') and base <= d <= base + dt.timedelta(hours=24):
             h['warn_unknown'] = True
         rows.append(h)
-    hyb = apply_hybrid(rows, base, res.get('mm'), sea, now)
+    hyb = apply_hybrid(rows, base, res.get('mm'), sea, now, res.get('mmst'))
     # 국제 표준 계획 여유(DNV α): 1시간 뒤부터의 예보 시간에만 — 신규 접현 보류 사유(계속 작업은 원 한도)
     for h in rows:
         d = E.parse_t(h['t'])
