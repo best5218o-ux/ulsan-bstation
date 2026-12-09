@@ -99,7 +99,7 @@ footer{max-width:1320px;margin:0 auto;padding:4px 14px 30px;color:var(--mu);font
     <div id="wins"></div>
     <div class="sm mu" style="margin-top:6px">시작 시각별 완료 확률(앙상블 51개, 앞으로 7일) — 칸에 마우스를 올리면 값</div>
     <div class="strip" id="cstrip" style="height:20px"></div>
-    <div class="note">시작 시각은 접현 기준(주간 8m/s·야간 5m/s, 시정 500m, 특보·예비특보 없음)을 만족하고, 이후 소요시간 내내 풍속 8m/s·파고 1.0m·매니폴드 변위 허용치 이내인 경우만 표시합니다.</div>
+    <div class="note">시작 시각은 접현 기준(주간 8m/s·야간 5m/s, 시정 500m, 특보·예비특보 없음)을 만족하고, 이후 소요시간 내내 이송 한계(① 5m/s·1.0m, 또는 ② 실측 확인 시 접현 조건까지) 안인 경우만 표시합니다.</div>
   </section>
 
   <section class="card c5">
@@ -248,11 +248,11 @@ function renderNow(){
   h+=cell('시정',row.vis==null?'—':(row.vis>=10000?'10km+':Math.round(row.vis)+' m'),(D.obs_used&&D.obs_used.vis)?'실측(울산 지상관측·500m 격자)':'예보(Open-Meteo·기상청 파랑모델)',row.vis!=null&&row.vis<th.vis?'bad':'');
   h+=cell('조류 예보(최대)',row.cur==null?'—':(row.cur/51.44).toFixed(1)+' kn',row.cur==null?'':Math.round(row.cur)+' cm/s · '+(row.curd||'')+' · 참고');
   if(row.cur_obs)h+=cell('해류 실측(HF 레이더)',(row.cur_obs.v/51.44).toFixed(2)+' kn',Math.round(row.cur_obs.v)+' cm/s · '+dirTxt(row.cur_obs.dir)+'쪽 · '+row.cur_obs.t.slice(11,16)+' · '+row.cur_obs.km+'km');
-  if(mo){h+=`<div><div class="k">매니폴드 변위 앞뒤</div><div class="v">${mo[0].toFixed(2)} m</div><div class="s">허용 ${th.surge} m</div>${g(mo[0],th.surge)}</div>`;
-         h+=`<div><div class="k">매니폴드 변위 옆</div><div class="v">${mo[1].toFixed(2)} m</div><div class="s">허용 ${th.sway} m</div>${g(mo[1],th.sway)}</div>`}
+  if(mo){h+=`<div><div class="k">매니폴드 변위 앞뒤 · 모델(미검증)</div><div class="v" style="opacity:.55">${mo[0].toFixed(2)} m</div><div class="s">판정에 안 씀 · 키트 실측만</div></div>`;
+         h+=`<div><div class="k">매니폴드 변위 옆 · 모델(미검증)</div><div class="v" style="opacity:.55">${mo[1].toFixed(2)} m</div><div class="s">허용 ${th.surge}·${th.sway} m는 실측에 적용</div></div>`}
   h+=cell('기상특보',row.warn?esc(row.warn):'없음',D.warn&&D.warn.zone?esc(D.warn.zone):'',row.warn?'bad':'okc');
   $('kv').innerHTML=h;
-  const RH=D.now.real_heading||[];$('rhbox').innerHTML=RH.length?'<div class="sm mu" style="margin-top:8px">정박 중인 실제 선박의 AIS 선수방향으로 다시 계산한 매니폴드 변위(현재 선택 선종 가정)</div><table><tr><th>선박</th><th>정박지</th><th>선수방향</th><th>앞뒤</th><th>옆</th></tr>'+RH.map(r=>{const m=r.mo[ck];return `<tr><td>${esc(r.nm)}</td><td>${r.anch}</td><td>${r.hdg}°</td><td class="${m&&m[0]>th.surge?'bad':''}">${m?m[0].toFixed(2):'—'}m</td><td class="${m&&m[1]>th.sway?'bad':''}">${m?m[1].toFixed(2):'—'}m</td></tr>`}).join('')+'</table>':'';
+  const RH=D.now.real_heading||[];$('rhbox').innerHTML=RH.length?'<div class="sm mu" style="margin-top:8px">정박 중인 실제 선박의 AIS 선수방향으로 다시 계산한 매니폴드 변위(자체 모델 — 기준 사례 검증 실패, 참고만)</div><table><tr><th>선박</th><th>정박지</th><th>선수방향</th><th>앞뒤</th><th>옆</th></tr>'+RH.map(r=>{const m=r.mo[ck];return `<tr><td>${esc(r.nm)}</td><td>${r.anch}</td><td>${r.hdg}°</td><td class="${m&&m[0]>th.surge?'bad':''}">${m?m[0].toFixed(2):'—'}m</td><td class="${m&&m[1]>th.sway?'bad':''}">${m?m[1].toFixed(2):'—'}m</td></tr>`}).join('')+'</table>':'';
   $('why').innerHTML=(v.why||[]).map(w=>'<li>'+esc(w)+'</li>').join('')||'<li class="okc">접현 풍속, 이송 한계(① 풍속·파고), 특보, 상대동요 허용치를 모두 만족합니다.</li>';
   const u=[];if(D.obs_used.hs)u.push(D.obs_used.hs);if(D.obs_used.ws)u.push(D.obs_used.ws);if(D.obs_used.vis)u.push('시정: '+D.obs_used.vis);
   $('obsused').textContent=u.length?'현재 판정에 반영한 실측: '+u.join(' · '):'실측 자료가 90분 이상 지나 예보값으로 판정했습니다.';
