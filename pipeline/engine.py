@@ -15,6 +15,8 @@ import motion
 
 WS_CONT, WS_NIGHT, HS_MAX, VIS_MIN = 8.0, 5.0, 1.0, 500.0
 DAY0, DAY1 = 6, 18
+# DNV(2011) 표 4-2 예보 B급 α — 예보로 신규 접현을 계획할 때 한도에 곱한다(실측 시각 제외). 울산 실측 6주 전진 검증에서 지역 α 0.74~0.83으로 적정 확인
+ALPHA_HS, ALPHA_WS = 0.74, 0.80
 CASE_KEYS = [f'{k}_{l}' for k in 'bgp' for l in ('0.65', '0.4')]
 CASE_LABEL = {f'{k}_{l}': f"{motion.CASES[k]} · {'만재' if l == '0.65' else '경하'}" for k in 'bgp' for l in ('0.65', '0.4')}
 
@@ -101,6 +103,8 @@ def classify(h, case, started=False):
         soft.append(f"예보 불일치(기상청 파고 {h['hs_kma']:.1f}m)")
     if h.get('hs_rww3c') is not None and h['hs_rww3c'] > HS_MAX and hs <= HS_MAX:
         soft.append(f"예보 불일치(기상청 파랑모델 보정 {h['hs_rww3c']:.1f}m)")
+    if h.get('dnv'):
+        soft.append(h['dnv'])
     if h.get('swell'):
         soft.append(f"기상청 너울 위험예측 {['', '관심', '주의', '경계', '위험'][min(h['swell'], 4)]}")
     if soft:

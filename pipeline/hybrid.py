@@ -218,6 +218,18 @@ def backtest(var, weeks=6, val_days=21):
             else:
                 d = np.where(M2['prob'] > kind['pstar'], thr + 1, thr - 1)
             P['decision'][te] = d[te]; P['prob'][te] = M2['prob'][te]
+            # 지역 α 학습: 학습+검증 구간에서 DNV α 방식과 같은 놓침률 이하로 허용 시간을 최대화하는 α — 시험 주에만 적용
+            tv = (tr | va) & ~np.isnan(y)
+            dnv_rate = np.mean((X[tv, bi] * OP_FACTOR[var] <= DNV_ALPHA[var] * thr) & (y[tv] > thr))
+            for nm, ser in (('a_op', M2['pt']['op']), ('a_hyb', M2['pt'][M['point']])):
+                best = (None, -1)
+                for aa in np.arange(0.40, 1.301, 0.01):
+                    go = ser[tv] <= aa * thr
+                    if np.mean(go & (y[tv] > thr)) <= dnv_rate and go.sum() > best[1]:
+                        best = (aa, go.sum())
+                aa = best[0] if best[0] is not None else DNV_ALPHA[var]
+                P.setdefault(nm, np.full(n, np.nan))[te] = ser[te] / aa
+                P.setdefault(nm + '_val', np.full(n, np.nan))[te] = aa
             picks.append(dict(week=t[t0][:10], point=M['point'], decision=M['decision']))
         te_all = ~np.isnan(P['point'])
         R = dict(members=[LABEL[m] for m in names], picks=picks,
@@ -225,6 +237,28 @@ def backtest(var, weeks=6, val_days=21):
                  brier=brier(y[te_all], P['prob'][te_all], thr))
         # 국제 표준 비교: DNV α 방식(한도 × α, 단일 예보) — α 파고 0.74·바람 0.80 (DNV 2011 표 4-2, 예보 B급)
         R['dnv'] = metrics(y[te_all], P['op'][te_all] / DNV_ALPHA[var], thr)
+        # 같은 안전 수준 비교(Gintautas·Sørensen 2017 방식): 놓침 시간을 같게 맞췄을 때 「바르게 허용한 작업 시간」
+        yt, op_t, pr_t = y[te_all], P['op'][te_all], P['prob'][te_all]
+        ok = ~np.isnan(yt)
+        yt, op_t, pr_t = yt[ok], op_t[ok], pr_t[ok]
+        curve_a = []
+        for a in np.arange(0.40, 1.301, 0.02):
+            go = op_t <= a * thr
+            curve_a.append((round(float(a), 2), int(np.sum(go & (yt > thr))), int(np.sum(go & (yt <= thr)))))
+        curve_p = []
+        for pp in np.arange(0.01, 0.991, 0.01):
+            go = pr_t <= pp
+            curve_p.append((round(float(pp), 2), int(np.sum(go & (yt > thr))), int(np.sum(go & (yt <= thr)))))
+        dm = R['dnv']['miss']
+        best_a = max([c for c in curve_a if c[1] <= dm] or [(None, 0, 0)], key=lambda c: c[2])
+        best_p = max([c for c in curve_p if c[1] <= dm] or [(None, 0, 0)], key=lambda c: c[2])
+        R['same_safety'] = dict(miss_cap=dm, dnv_go_ok=R['dnv']['go_ok'], alpha_best=best_a, prob_best=best_p,
+                                gain_vs_dnv=(round((best_p[2] / R['dnv']['go_ok'] - 1) * 100, 1) if R['dnv']['go_ok'] else None),
+                                n_safe=int(np.sum(yt <= thr)), n=int(len(yt)))
+        R['curve'] = dict(alpha=curve_a, prob=curve_p)
+        R['local_alpha'] = dict(op=metrics(y[te_all], P['a_op'][te_all], thr), hyb=metrics(y[te_all], P['a_hyb'][te_all], thr),
+                                alphas_op=[round(float(v), 2) for v in np.unique(P['a_op_val'][te_all][~np.isnan(P['a_op_val'][te_all])])],
+                                alphas_hyb=[round(float(v), 2) for v in np.unique(P['a_hyb_val'][te_all][~np.isnan(P['a_hyb_val'][te_all])])])
         clim = np.nanmean((y[:last - weeks * 168] > thr).astype(float))
         R['brier_clim'] = brier(y[te_all], np.full(te_all.sum(), clim), thr)
         res['leads'][str(L)] = R

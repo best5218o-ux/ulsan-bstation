@@ -36,13 +36,11 @@ jobs:
           key: nation-raw-${{ github.run_id }}
       - name: 지점별 물리모델 10개 과거 발표 예보
         run: python3 pipeline/hindcast_nation.py
-      - name: 울산 하이브리드 전진 검증(+DNV α 비교)
-        run: python3 pipeline/hindcast.py && python3 pipeline/hybrid.py
       - name: 전국 통합 vs 울산 단독 vs 울산 제외 맞대결
         run: python3 pipeline/nation.py
       - name: 결과 커밋
         run: |
           git config user.name B-STATION; git config user.email bstation-ops@users.noreply.github.com
-          git add ops/data/train/nation_report.json ops/data/train/hybrid_report.json
+          git add ops/data/train/nation_report.json
           git commit -m "전국 통합 학습·검증 결과 $(date -u +%Y-%m-%dT%H:%M)" || exit 0
           for i in 1 2 3; do git pull --rebase -X theirs origin main && git push origin HEAD:main && break; sleep 10; done

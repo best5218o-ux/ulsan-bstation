@@ -345,6 +345,15 @@ def main():
             h['warn_unknown'] = True
         rows.append(h)
     hyb = apply_hybrid(rows, base, res.get('mm'), sea, now)
+    # 국제 표준 계획 여유(DNV α): 1시간 뒤부터의 예보 시간에만 — 신규 접현 보류 사유(계속 작업은 원 한도)
+    for h in rows:
+        d = E.parse_t(h['t'])
+        if d <= base or h.get('hs') is None or h.get('ws') is None:
+            continue
+        night = not (E.DAY0 <= d.hour < E.DAY1)
+        lim_ws = (E.WS_NIGHT if night else E.WS_CONT) * E.ALPHA_WS
+        if h['hs'] > E.HS_MAX * E.ALPHA_HS or h['ws'] > lim_ws:
+            h['dnv'] = f"예보 여유 부족(DNV α: 파고 {E.HS_MAX * E.ALPHA_HS:.2f}m·풍속 {lim_ws:.1f}m/s 이하에서 신규 접현)"
     E.add_motion(rows)
     for h in rows:
         h['code'], h['why'] = {}, {}
@@ -546,7 +555,7 @@ def _report_lite(r):
     for v in ('wave', 'wind'):
         B = r.get(v) or {}
         out[v] = dict(thr=B.get('thr'), unit=B.get('unit'), models=B.get('models'), weeks=B.get('weeks'),
-                      leads={L: {k: R[k] for k in ('op', 'raw_mean', 'mos', 'stack', 'gbm', 'point', 'decision', 'brier', 'brier_clim', 'members', 'picks') if k in R}
+                      leads={L: {k: R[k] for k in ('op', 'raw_mean', 'mos', 'stack', 'gbm', 'point', 'decision', 'brier', 'brier_clim', 'members', 'picks', 'dnv', 'local_alpha') if k in R}
                              for L, R in (B.get('leads') or {}).items()})
     return out
 
