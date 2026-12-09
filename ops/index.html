@@ -124,6 +124,7 @@ footer{max-width:1320px;margin:0 auto;padding:4px 14px 30px;color:var(--mu);font
     <div class="hgrid"><div id="hybwave"></div><div id="hybwind"></div></div>
     <div class="hgrid"><div id="hybnudge"></div><div id="hybnote"></div></div>
     <div id="hybnation" style="margin-top:12px"></div>
+    <div id="valext" style="margin-top:12px"></div>
   </section>
   <section class="card c12" id="simcard">
     <h2>운영 시뮬레이터 <small>앙상블 51개 × 실측 오차 분포로 수천 가지 날씨를 만들어 작업을 끝까지 돌려 봅니다 — 기준·예보 오차를 바꿔 보는 「만약에」 실험</small></h2>
@@ -226,7 +227,7 @@ function render(){
   $('upd').innerHTML='판정 '+D.generated.slice(5,16).replace('T',' ')+' ('+age+'분 전 · '+(D.cadence_min||30)+'분 주기)'+(age>Math.max(20,(D.cadence_min||30)*3)?' <b class="bad">· 갱신 지연</b>':'');
   if(!$('case').options.length){for(const[k,v]of Object.entries(D.cases)){const o=document.createElement('option');o.value=k;o.textContent=v;$('case').appendChild(o)}
     const sv=localStorage.getItem('bs_case');if(sv&&D.cases[sv])$('case').value=sv}
-  renderNow();renderPlan();renderWarn();renderStrip();renderPStrip();renderChart();renderMap();renderObs();renderVal();renderSrc();renderSTS();renderVer();renderAlerts();renderHybrid();renderNation();simInit();
+  renderNow();renderPlan();renderWarn();renderStrip();renderPStrip();renderChart();renderMap();renderObs();renderVal();renderSrc();renderSTS();renderVer();renderAlerts();renderHybrid();renderNation();renderValExt();simInit();
   $('foot').innerHTML='자료: 기상청 단기예보·초단기예보·기상특보(공공데이터포털), 기상청 API허브 해양관측(간절곶 파고부이·울산 해양기상부이·울산 등표), 국립해양조사원 조류예보, 울산항만공사 선박위치정보(AIS)·정박지 정보, Open-Meteo(ECMWF IFS·Météo-France MFWAM), 바탕지도 © OpenStreetMap 기여자. '+esc(D.version)+' · 5분 주기 자동 판정(GitHub Actions 연쇄 실행) · 처리시간 '+D.run_sec+'초';
 }
 function renderNow(){
@@ -355,6 +356,11 @@ function renderSTS(){const T=D.sts||{};const sm=T.summary||{};let h='';
   h+=(T.now&&T.now.length)?T.now.map(p=>`<div class="win"><span class="pill p-CONT">접현 중</span><b>${esc(p.a)} ↔ ${esc(p.b)}</b><span class="mu sm">${esc(p.anch)} · 간격 ${p.dist}m</span></div>`).join(''):'<div class="win"><span class="pill p-HOLD">없음</span>지금 정박지 안에서 붙어 있는 선박 쌍이 없습니다.</div>';
   const ev=(T.events||[]);h+='<table style="margin-top:8px"><tr><th>시작</th><th>선박</th><th>정박지</th><th>시간</th><th>최대 풍속</th><th>최대 파고</th></tr>'+(ev.length?ev.slice(0,8).map(e=>`<tr><td>${e.start.slice(5,16).replace('T',' ')}</td><td class="sm">${esc(e.a)} ↔ ${esc(e.b)}</td><td>${esc(e.anch)}</td><td>${e.open?'진행 중':(e.hours??'—')+'h'}</td><td>${e.ws_max??'—'}</td><td>${e.hs_max??'—'}</td></tr>`).join(''):'<tr><td colspan="6" class="mu">기록 누적 중 — 2026-12-09부터 5분마다 확인</td></tr>')+'</table>';
   h+=sm.n?`<div class="note">완료 ${sm.n}건: 작업 중 최대 풍속 90% 분위 ${sm.ws_p90}m/s, 최대 파고 90% 분위 ${sm.hs_p90}m, 소요 중앙값 ${sm.hours_med}h — 이 값이 쌓이면 「울산에서 실제로 작업한 한계」가 됩니다.</div>`:'<div class="note">사건이 쌓이면 실제 작업 한계(풍속·파고 분위수)를 자동으로 계산합니다. 가상 자료는 쓰지 않습니다.</div>';
+  const Hs=T.history||{},hs=Hs.summary;if(hs&&hs.n){
+    h+=`<div class="sm" style="margin-top:10px"><b>실제 작업 이력으로 검증</b> <span class="mu">— 울산항만공사 관제 기록(선박운항정보)에서 급유선 ${Hs.n_sup}척을 찾아, E1~E3 정박지 체류(투묘→양묘)를 실제 STS 작업으로 보고 같은 시각 실측과 대조 · ${hs.period[0].slice(0,10)}~${hs.period[1].slice(0,10)}</span></div>
+    <table><tr><th>작업</th><th>시작 시 풍속(중앙/90%/최대)</th><th>작업 중 최대 풍속(90%/최대)</th><th>시작 시 파고(간절곶)</th><th>B-STATION 기준 허용</th><th>일본 5m/s 기준 허용</th></tr>
+    <tr><td>${hs.n}건 · ${hs.hours}h</td><td>${hs.ws_start_q.p50} / ${hs.ws_start_q.p90} / ${hs.ws_start_q.max} m/s</td><td>${hs.ws_max_q.p90} / ${hs.ws_max_q.max} m/s</td><td>중앙 ${hs.hs_start_q.p50}m · 최대 ${hs.hs_start_q.max}m</td><td>${hs.start_ok_bstation}/${hs.n}</td><td>${hs.start_ok_japan}/${hs.n}</td></tr></table>
+    <div class="note">읽는 법: 실제 작업은 풍속 ${hs.ws_start_q.max}m/s 이하에서만 시작했고 8m/s를 넘긴 작업 시간은 ${hs.with_over8}건 — 지금 현장은 일본 기준 수준으로 보수적으로 운영되고 있습니다. B-STATION 판정은 실제 작업의 ${Math.round(hs.start_ok_bstation/hs.n*100)}%를 허용해 현장 관행을 막지 않습니다. 허용하지 않은 ${hs.n-hs.start_ok_bstation}건은 정박지에서 8.6km 떨어진 간절곶 파고가 1.0m를 넘었는데도 작업한 경우로, 외해 부이와 정박지의 파고 차이(대표성 오차)를 보여 줍니다 — 정박지 실측 부이가 필요한 직접 근거입니다.</div>`}
   $('stsbox').innerHTML=h}
 function renderHybrid(){
   const Hy=D.hybrid||{},S=Hy.state||{},R=Hy.report;const card=$('hybcard');
@@ -404,6 +410,25 @@ function renderNation(){
     $('hybnation').innerHTML=h};
   if(NATREP)return go(NATREP);
   fetch('data/train/nation_report.json?'+Date.now()).then(r=>r.ok?r.json():null).then(R=>{if(R&&R.wave){NATREP=R;go(R)}}).catch(()=>{});
+}
+let LVREP=null;
+function renderValExt(){
+  const go=LV=>{let h='<h3 style="margin:0 0 4px;font-size:15px">한계를 실측으로 줄이는 검증 — 계절·대표성·선수방향</h3>';
+    if(LV&&LV.wave){const sz=['겨울(12~2월)','봄(3~5월)','여름(6~8월)','가을(9~11월)'];
+      h+=`<div class="sm mu">① 계절: ${LV.period[0]}~${LV.period[1]} 실측·과거 예보로 ${LV.weeks}주 전진 검증(매주 그 전 자료만 학습). 칸 = RMSE 기준선→하이브리드 · 위험 놓침 기준선→하이브리드(시간), 선행 1일</div><table><tr><th>계절</th><th>파고 RMSE(m)</th><th>파고 놓침(1.0m)</th><th>풍속 RMSE(m/s)</th><th>풍속 놓침(5m/s)</th></tr>`;
+      for(const z of sz){const a=(LV.wave.leads['1'].seasons||{})[z],b=(LV.wind.leads['1'].seasons||{})[z];if(!a&&!b)continue;
+        const c=(x,k)=>x&&x.op&&x.op.rmse!=null?`${x.op[k]} → <b>${x[k=='miss'?'decision':'point'][k]}</b>`:'—';
+        h+=`<tr><td>${z}</td><td>${c(a,'rmse')}</td><td>${c(a,'miss')}</td><td>${c(b,'rmse')}</td><td>${c(b,'miss')}</td></tr>`}
+      h+='</table>';
+      const Rp=LV.represent||{};if(Rp.wave&&!Rp.err){const w=Rp.wave,v=Rp.wind;
+        h+=`<div class="note">② 대표성 오차(실측 부이가 정박지에 없어서 생기는 오차): 같은 물리모델로 정박지 기준점과 간절곶 부이 위치를 1년 비교하면 정박지 파고는 부이의 ${w.ratio_median}배(1.0m 넘을 때 ${w.ratio_when_station_over??'—'}배), 차이 90% 범위 ${w.anchorage_minus_station.p05}~${w.anchorage_minus_station.p95}m. 바람은 등표 위치의 ${v.ratio_median}배. 이 차이는 실측 부이로만 없앨 수 있어, 1단계 부이 설치의 정량 근거로 씁니다.</div>`}}
+    else h+='<div class="sm mu">① 계절 검증: 1년 실측(400일)을 기상청 API허브에서 이어받는 중 — 다 받으면 자동으로 계절별 결과가 여기에 나옵니다.</div>';
+    const Hc=D.heading_check||{};
+    h+=Hc.n>=20?`<div class="note">③ 선수방향 가정 검증: 예보 동요 계산은 「배가 바람을 향해 선다」고 가정합니다. 정박선 실제 AIS 선수방향 ${Hc.n}건(${Hc.ships}척, ${Hc.first.replace('T',' ')}시부터 누적)과 비교하면 풍향과 차이 중앙값 ${Hc.wind_med}°(30° 이내 ${Hc.wind_within30}%), 풍속 6m/s 이상 ${Hc.strong_n}건에서는 ${Hc.strong_med??'—'}°${Hc.cur_med!=null?`, 조류 방향과는 ${Hc.cur_med}°`:''}. 바람이 약할 때는 조류가 선수방향을 정하므로, 실제 선수방향이 있는 배는 AIS 값으로 다시 계산합니다(지도 옆 실제 선수방향 동요).</div>`:`<div class="note">③ 선수방향 가정 검증: 정박선 AIS 선수방향을 5분마다 쌓는 중(${Hc.n||0}건) — 20건부터 결과가 나옵니다.</div>`;
+    h+='<div class="note">④ 실제 작업 결과 검증은 「실제 접현(STS)」 카드: 관제 기록으로 찾은 급유선의 정박지 작업 이력과 같은 시각 실측을 대조합니다.</div>';
+    $('valext').innerHTML=h};
+  if(LVREP!==null)return go(LVREP);
+  fetch('data/train/longval_report.json?'+Date.now()).then(r=>r.ok?r.json():{}).then(R=>{LVREP=R||{};go(LVREP)}).catch(()=>{LVREP={};go(LVREP)});
 }
 let SIMINIT=false;
 function simInit(){

@@ -8,3 +8,6 @@ ops/data/train/obs_nation.json
 ops/data/train/hindcast_nation.json
 ops/data/train/nation_models.pkl
 ops/data/train/hindcast_nation.npz
+ops/data/train/obs_long.json
+ops/data/train/hindcast_long.json
+ops/data/train/hindcast_long_station.json

@@ -185,6 +185,7 @@ def prepare(S, L, var):
     return X, F, names, names.index(cfg['base'])
 
 
+KEEP_SERIES = False   # 장기 검증(longval)에서 월·계절별 지표를 내려고 시간별 예측을 남길 때만 켠다
 OP_FACTOR = dict(wave=0.92, wind=1.0)
 DNV_ALPHA = dict(wave=0.74, wind=0.80)   # 운영 2.x 기준선: MFWAM×0.92 / ECMWF IFS 그대로
 
@@ -233,6 +234,8 @@ def backtest(var, weeks=6, val_days=21):
             picks.append(dict(week=t[t0][:10], point=M['point'], decision=M['decision']))
         te_all = ~np.isnan(P['point'])
         R = dict(members=[LABEL[m] for m in names], picks=picks,
+                 **({'_series': dict(t=[t[i] for i in np.where(te_all)[0]], y=y[te_all].tolist(), op=P['op'][te_all].tolist(),
+                                     point=P['point'][te_all].tolist(), decision=P['decision'][te_all].tolist())} if KEEP_SERIES else {}),
                  **{k: metrics(y[te_all], P[k][te_all], thr) for k in ('op', 'raw_mean', 'mos', 'stack', 'gbm', 'point', 'decision')},
                  brier=brier(y[te_all], P['prob'][te_all], thr))
         # 국제 표준 비교: DNV α 방식(한도 × α, 단일 예보) — α 파고 0.74·바람 0.80 (DNV 2011 표 4-2, 예보 B급)

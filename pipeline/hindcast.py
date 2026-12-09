@@ -24,12 +24,15 @@ def get(url):
                 raise
 
 
-def fetch(days=92):
+def fetch(days=92, start=None, end=None, wind_pt=None, wave_pt=None, out_path=None):
+    """start/end(YYYY-MM-DD)를 주면 그 기간(장기 검증), 아니면 최근 days일. wind_pt/wave_pt로 지점을 바꿀 수 있다(대표성 비교)."""
+    wp = wind_pt or S.SITE; vp = wave_pt or S.WAVE_PT
+    rng = f'&start_date={start}&end_date={end}' if start else f'&past_days={days}&forecast_days=1'
     out = dict(wind={}, wave={}, time=None)
     for m in WIND_MODELS:
         v = ','.join(f'wind_speed_10m{"" if l == 0 else f"_previous_day{l}"},wind_direction_10m{"" if l == 0 else f"_previous_day{l}"}' for l in LEADS)
-        d = get(f'https://previous-runs-api.open-meteo.com/v1/forecast?latitude={S.SITE["lat"]}&longitude={S.SITE["lon"]}&hourly={v}'
-                f'&models={m}&past_days={days}&forecast_days=1&wind_speed_unit=ms&timezone=Asia%2FSeoul')
+        d = get(f'https://previous-runs-api.open-meteo.com/v1/forecast?latitude={wp["lat"]}&longitude={wp["lon"]}&hourly={v}'
+                f'&models={m}{rng}&wind_speed_unit=ms&timezone=Asia%2FSeoul')
         h = d['hourly']
         out['time'] = h['time']
         out['wind'][m] = {str(l): dict(ws=h['wind_speed_10m' + ('' if l == 0 else f'_previous_day{l}')],
@@ -37,15 +40,16 @@ def fetch(days=92):
     for m in WAVE_MODELS:
         sfx = lambda l: '' if l == 0 else f'_previous_day{l}'  # noqa: E731
         v = ','.join(f'wave_height{sfx(l)},wave_period{sfx(l)},wave_direction{sfx(l)}' for l in LEADS)
-        d = get(f'https://marine-api.open-meteo.com/v1/marine?latitude={S.WAVE_PT["lat"]}&longitude={S.WAVE_PT["lon"]}&hourly={v}'
-                f'&models={m}&past_days={days}&forecast_days=1&timezone=Asia%2FSeoul')
+        d = get(f'https://marine-api.open-meteo.com/v1/marine?latitude={vp["lat"]}&longitude={vp["lon"]}&hourly={v}'
+                f'&models={m}{rng}&timezone=Asia%2FSeoul' + ('&cell_selection=sea' if wave_pt else ''))
         h = d['hourly']
         tw = h['time']
         idx = {t: i for i, t in enumerate(tw)}
         al = lambda arr: [arr[idx[t]] if t in idx else None for t in out['time']]  # noqa: E731
         out['wave'][m] = {str(l): dict(hs=al(h['wave_height' + sfx(l)]), tp=al(h['wave_period' + sfx(l)]), dir=al(h['wave_direction' + sfx(l)])) for l in LEADS}
-    os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    json.dump(out, open(OUT, 'w'), separators=(',', ':'))
+    p = out_path or OUT
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    json.dump(out, open(p, 'w'), separators=(',', ':'))
     return out
 
 

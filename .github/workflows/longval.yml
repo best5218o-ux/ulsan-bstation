@@ -1,0 +1,55 @@
+name: B-STATION 장기 검증(1년·계절)·실제 작업 이력
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '41 */3 * * *'   # 1년 실측을 다 받을 때까지 3시간마다 이어받기, 다 받은 뒤엔 하루 한 번만 검증
+  push:
+    branches: [main]
+    paths: ['pipeline/longval.py', 'pipeline/sts_history.py', '.github/workflows/longval.yml']
+permissions:
+  contents: write
+concurrency:
+  group: longval
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    env:
+      KMA_APIHUB_KEY: ${{ secrets.KMA_APIHUB_KEY }}
+      DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+      LONG_DAYS: '400'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install numpy==2.1.3 scipy scikit-learn==1.9.1
+      - uses: actions/cache/restore@v4
+        with:
+          path: ops/data/cache/obs_nation_raw.jsonl
+          key: nation-raw-${{ github.run_id }}
+          restore-keys: nation-raw-
+      - name: 오늘 이미 검증했으면 건너뛰기
+        id: gate
+        run: |
+          if [ -f ops/data/train/longval_report.json ] && python3 -c "import json,datetime as d,sys;r=json.load(open('ops/data/train/longval_report.json'));sys.exit(0 if (d.datetime.now(d.timezone.utc)-d.datetime.fromisoformat(r['made'])).total_seconds()<20*3600 else 1)"; then echo skip=1 >> $GITHUB_OUTPUT; fi
+      - name: 실제 STS 작업 이력(관제 기록) 대조
+        if: steps.gate.outputs.skip != '1'
+        continue-on-error: true
+        run: python3 pipeline/sts_history.py
+      - name: 1년 실측 이어받기 → 장기 전진 검증·대표성 오차
+        if: steps.gate.outputs.skip != '1'
+        run: python3 pipeline/longval.py 150
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: ops/data/cache/obs_nation_raw.jsonl
+          key: nation-raw-${{ github.run_id }}
+      - name: 결과 커밋
+        if: steps.gate.outputs.skip != '1'
+        run: |
+          git config user.name B-STATION; git config user.email bstation-ops@users.noreply.github.com
+          git add ops/data/train/sts_history.json ops/data/train/longval_report.json 2>/dev/null || true
+          git commit -m "장기 검증·실제 작업 이력 $(date -u +%Y-%m-%dT%H:%M)" || exit 0
+          for i in 1 2 3; do git pull --rebase -X theirs origin main && git push origin HEAD:main && break; sleep 10; done

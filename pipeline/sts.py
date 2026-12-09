@@ -16,8 +16,12 @@ def _d(a, b):
     return math.hypot((a['lat'] - b['lat']) * 111320, (a['lon'] - b['lon']) * 111320 * math.cos(math.radians(a['lat'])))
 
 
-def detect(ships):
-    """현재 AIS(정박지 안, 6시간 이내)에서 접현 쌍 목록."""
+DIST_SUP_M = 160.0    # 한쪽이 관제 기록으로 확인된 급유선이면 — 큰 배의 AIS 안테나(선교)가 선체 끝에 있어 간격이 크게 나온다
+
+
+def detect(ships, suppliers=()):
+    """현재 AIS(정박지 안, 1시간 이내)에서 접현 쌍 목록. suppliers: 관제 기록으로 찾은 급유선 이름."""
+    sup = set(suppliers)
     cand = [s for s in ships if s.get('anch') and s.get('age') is not None and s['age'] <= 60 and (s.get('sog') or 0) < SOG_MAX]
     pairs = []
     for i in range(len(cand)):
@@ -26,7 +30,7 @@ def detect(ships):
             if a['mmsi'] == b['mmsi']:
                 continue
             d = _d(a, b)
-            if d <= DIST_M:
+            if d <= (DIST_SUP_M if (a['nm'] in sup or b['nm'] in sup) else DIST_M):
                 k = '|'.join(sorted([str(a['mmsi']), str(b['mmsi'])]))
                 pairs.append(dict(key=k, a=a['nm'], b=b['nm'], anch=a['anch'], dist=round(d), lat=round((a['lat'] + b['lat']) / 2, 5), lon=round((a['lon'] + b['lon']) / 2, 5)))
     return pairs

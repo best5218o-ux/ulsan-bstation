@@ -530,6 +530,32 @@ def main():
     for v in stays.values():
         stay_sum.setdefault('by_fac', {}).setdefault(v['fac'], []).append(v['h'])
     stay_sum['by_fac'] = {k: dict(n=len(v), med=sorted(v)[len(v) // 2]) for k, v in (stay_sum.get('by_fac') or {}).items()}
+    # ── 선수방향 가정 검증: 예보 계산은 「배가 바람을 향해 선다(풍향 = 선수방향)」고 가정 → 정박선 실제 AIS 선수방향과 비교해 쌓는다 ──
+    hd = jload(os.path.join(ARC, 'heading_obs.json'), {})
+    w_obs = sea.get('695851') or {}
+    wd_now = w_obs.get('wd') if w_obs.get('wd') is not None else cur_row.get('wd')
+    ws_now = w_obs.get('ws') if w_obs.get('ws') is not None else cur_row.get('ws')
+    hfc = cur_row.get('cur_obs') or {}
+    for s in ships:
+        if s['anch'] and s.get('hdg') not in (None, 0, 511) and s['age'] is not None and s['age'] <= 30 and (s['sog'] or 0) < 1.0 and wd_now is not None:
+            k = now.strftime('%Y-%m-%dT%H') + '|' + str(s['mmsi'])
+            hd[k] = dict(a=s['anch'], h=s['hdg'], wd=wd_now, ws=ws_now, cd=hfc.get('dir'), cv=hfc.get('v'), dr=s.get('drft'))
+    if len(hd) > 30000:
+        for k in sorted(hd)[:len(hd) - 30000]:
+            hd.pop(k)
+    jsave(os.path.join(ARC, 'heading_obs.json'), hd)
+    def _ad(a, b):
+        return abs((a - b + 180) % 360 - 180)
+    hv = list(hd.values())
+    head_sum = dict(n=len(hv))
+    if len(hv) >= 20:
+        dw = sorted(_ad(v['h'], v['wd']) for v in hv)
+        dc = sorted(_ad(v['h'], (v['cd'] + 180) % 360) for v in hv if v.get('cd') is not None)
+        strong = sorted(_ad(v['h'], v['wd']) for v in hv if (v.get('ws') or 0) >= 6)
+        head_sum.update(wind_med=round(dw[len(dw) // 2]), wind_p80=round(dw[int(len(dw) * .8)]), wind_within30=round(sum(x <= 30 for x in dw) / len(dw) * 100),
+                        cur_med=round(dc[len(dc) // 2]) if dc else None, strong_n=len(strong),
+                        strong_med=round(strong[len(strong) // 2]) if strong else None,
+                        ships=len({k.split('|')[1] for k in hd}), first=min(hd)[:13])
     real_heading = []
     if cur_row.get('hs') is not None and cur_row.get('tm') and cur_row.get('wdir') is not None:
         for s in ships:
@@ -543,7 +569,8 @@ def main():
 
     # ── 실제 접현(STS) 기록 ───────────────────────────────────
     events = jload(os.path.join(ARC, 'sts_events.json'), [])
-    pairs_now = ST.detect(ships)
+    _sh = jload(os.path.join(ROOT, 'ops', 'data', 'train', 'sts_history.json'), {})
+    pairs_now = ST.detect(ships, [x['nm'] for x in _sh.get('suppliers', [])])
     events = ST.update(events, pairs_now, now.isoformat(timespec='minutes'),
                        dict(ws=cur_row.get('ws'), hs=cur_row.get('hs'), gust=(w or {}).get('gust')))
     jsave(os.path.join(ARC, 'sts_events.json'), events)
@@ -616,7 +643,7 @@ def main():
         now=dict(row=cur_row, verdict=verdict, real_heading=real_heading), rows=rows, validation=val, verification=verification,
         currents={k: dict(name=v['name'], lat=v['lat'], lon=v['lon']) for k, v in cur.items()}, hf=res.get('hf'),
         rww3=rww3 or None, hybrid=dict(state=hyb, report=_report_lite(HY_REPORT_CACHE())), sfc=(res.get('sfc') or [])[-6:], grid=(res.get('grid') or [])[-6:],
-        ships=ships, occupancy=occ, anchor_stays=stay_sum, sts=dict(now=pairs_now, events=events[:50], summary=ST.summary(events)),
+        ships=ships, occupancy=occ, anchor_stays=stay_sum, heading_check=head_sum, sts=dict(now=pairs_now, events=events[:50], summary=ST.summary(events), history=dict(made=_sh.get('made'), summary=_sh.get('summary'), n_sup=len(_sh.get('suppliers', [])), recent=(_sh.get('events') or [])[-8:])) ,
         ens=ens_out, sim=sim_block(rows, base, ensd, now), alerts=al[:20], push_sent=sent, anchors=ANCH, vil_base=(res.get('vil') or {}).get('base'))
     jsave(os.path.join(OUT, 'live.json'), live)
 
