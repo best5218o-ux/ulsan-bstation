@@ -62,25 +62,37 @@ def commit_archive():
 UNION = ('ops/data/archive/obs_hourly.json', 'ops/data/archive/model_hourly.json')
 
 
+MANAGED_EXTRA = ('ops/data/train/hybrid_report.json', 'ops/data/train/obs_train.json')
+
+
 def merge_onto_remote(url):
-    """원격 main 위에 이번 기록을 얹는다. 시간자료(실측·모델)는 양쪽 합집합 — 어느 쪽 기록도 지우지 않는다."""
-    import json
+    """원격 main 위에 이번 기록만 얹는다.
+    - 이 실행기가 쓰는 파일(아카이브·하이브리드 보고서·학습 실측)만 내 것으로 덮고,
+      그 밖의 파일(코드·전국 학습 결과 등)은 원격 그대로 둔다(예전 soft reset은 원격에 새로 생긴 파일을 지웠다).
+    - 시간자료(실측·모델)는 양쪽 합집합 — 어느 쪽 기록도 지우지 않는다."""
+    import json, glob
     sh(f'git fetch -q "{url}" main')
+    paths = sorted(set(os.path.relpath(p, ROOT) for p in glob.glob(os.path.join(ROOT, 'ops/data/archive/*'))) | set(MANAGED_EXTRA))
     mine = {}
-    for f in UNION:
+    for f in paths:
         p = os.path.join(ROOT, f)
-        mine[f] = json.load(open(p)) if os.path.exists(p) else {}
-    sh('git reset -q --soft FETCH_HEAD')
-    for f in UNION:
-        try:
-            theirs = json.loads(sh(f'git show FETCH_HEAD:{f}'))
-        except Exception:  # noqa: BLE001
-            theirs = {}
-        out = theirs
-        for k, v in mine[f].items():
-            out.setdefault(k, {}).update(v)
-        json.dump(out, open(os.path.join(ROOT, f), 'w'), ensure_ascii=False, separators=(',', ':'))
-    sh('git add ops/data/archive ops/data/train/hybrid_report.json ops/data/train/obs_train.json')
+        if os.path.isfile(p):
+            mine[f] = open(p, 'rb').read()
+    sh('git reset -q --hard FETCH_HEAD')
+    for f, raw in mine.items():
+        p = os.path.join(ROOT, f)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        if f in UNION:
+            try:
+                out = json.loads(sh(f'git show FETCH_HEAD:{f}'))
+            except Exception:  # noqa: BLE001
+                out = {}
+            for k, v in json.loads(raw).items():
+                out.setdefault(k, {}).update(v)
+            json.dump(out, open(p, 'w'), ensure_ascii=False, separators=(',', ':'))
+        else:
+            open(p, 'wb').write(raw)
+    sh('git add ' + ' '.join(f'"{f}"' for f in mine))
     sh('git -c user.name=B-STATION -c user.email=bstation-ops@users.noreply.github.com commit -qm "운영 기록(병합) ' + dt.datetime.now().strftime('%Y-%m-%dT%H:%M') + '" || true', check=False)
 
 
