@@ -1,4 +1,4 @@
-"""API허브 해양관측(sea_obs) 과거 시간 실측을 obs_hourly.json 에 채운다(간절곶 파고부이·울산 등표 등 BUOYS). 이미 있는 시각은 건너뛴다."""
+"""API허브 해양관측(sea_obs) 과거 시간 실측을 obs_hourly.json 에 채운다(간절곶 파고부이·울산 조위관측소 등 BUOYS). 이미 있는 시각은 건너뛴다."""
 import concurrent.futures as cf, datetime as dt, json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sources as S  # noqa: E402

@@ -50,7 +50,7 @@ def member_codes(ensd, fac, det_rows, resid=None):
             h = dict(t=t, ws=ws, wd=wd, hs=hs, tm=tm, wdir=hd, vis=d.get('vis'), pre=d.get('pre'), warn=d.get('warn'),
                      warn_unknown=d.get('warn_unknown'), hs_kma=None, mo={})
             for c in E.CASE_KEYS:
-                if ws > E.WS_CONT or hs > E.HS_MAX:
+                if ws >= E.STORM_WS or hs >= E.STORM_HS:
                     s[c].append('N'); continue
                 r = pairs[c].response(hs, tm, hd, wd, ws)
                 h['mo'][c] = r[:2] if r else None

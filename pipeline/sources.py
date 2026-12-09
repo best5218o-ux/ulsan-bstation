@@ -12,7 +12,7 @@ UA = {'User-Agent': 'B-STATION/1.0 (Ulsan STS bunkering decision support)'}
 
 SITE = dict(lat=35.395428, lon=129.41101, nx=104, ny=81)        # 벙커링정박지 E3 인근(시제품 기준점)
 WAVE_PT = dict(lat=35.375, lon=129.458)                          # MFWAM 격자점(시제품과 동일)
-BUOYS = {22483: '간절곶 파고부이', 22189: '울산 해양기상부이', 695851: '울산 등표', 33016: '울산 표류부이'}
+BUOYS = {22483: '간절곶 파고부이', 22189: '울산 해양기상부이', 695851: '울산 조위관측소(항내)', 33016: '울산 표류부이'}
 CURRENT_STN = {'16LTC14': '울산신항', '18LTC14': '대왕암남측'}
 WARN_ZONE = '동해남부앞바다'
 WARN_SUB = '울산'

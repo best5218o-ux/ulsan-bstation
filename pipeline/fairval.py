@@ -236,11 +236,13 @@ def nowcast(S, var, thr, bi):
     return res
 
 
-def opsim(split=0.5, W=6, ws_thr=5.0, hs_thr=1.0, wind_rule='dnv', wave_rule='op'):
-    """작업 시작 판정 모의(매시 시작 후보, 작업 W시간). 실측(간절곶 파고·울산 등표 풍속)을 「정박지 실측」 대리로 쓴다.
+def opsim(split=0.5, W=6, ws_thr=5.0, hs_thr=1.0, wind_rule='dnv', wave_rule='op', use_wind=False, nboot=2000):
+    """작업 시작 판정 모의(매시 시작 후보, 작업 W시간). 실측(간절곶 파고·울산 조위관측소(항내) 풍속)을 「정박지 실측」 대리로 쓴다.
     현행 대리 : 시작 시각 실측이 기준 이내(선장이 현장에서 보는 바람) AND 원 모델(선행 0일)이 작업 시간 내내 기준 이내
     B-STATION: 시작 시각 실측이 기준 이내 AND 실측을 동화한 보정 예보(바람 DNV α·파고 운영 기준선)가 작업 시간 내내 기준 이내
-    결과(보고 구간): 시작 허용 수, 작업 중 기준 초과(중단) 수·비율, 끝까지 된 작업 수, 놓친 작업 창(실제로는 됐는데 보류) 수."""
+    결과(보고 구간): 시작 허용 수, 작업 중 기준 초과(중단) 수·비율, 끝까지 된 작업 수, 놓친 작업 창(실제로는 됐는데 보류) 수.
+    use_wind=False(기본): 바람 실측 대리(항내 조위관측소)는 외해 부이 바람의 약 0.4배라 정박지 바람을 대표하지 못한다 → 파고만으로 모의한다.
+    중단율 차이는 일(日) 단위 블록 부트스트랩 95% 구간을 함께 낸다(사건이 적으므로)."""
     Sw, Sv = H.load('wave'), H.load('wind')
     assert Sw['t'] == Sv['t']
     t = Sw['t']; n = len(t)
@@ -254,19 +256,19 @@ def opsim(split=0.5, W=6, ws_thr=5.0, hs_thr=1.0, wind_rule='dnv', wave_rule='op
               and not np.isnan(fh[s:s + W]).any() and not np.isnan(fw[s:s + W]).any()]
     cut = starts[int(len(starts) * split)] if starts else 0
     def judge(s, mode):
-        if yh[s] > hs_thr or yw[s] > ws_thr:
+        if yh[s] > hs_thr or (use_wind and yw[s] > ws_thr):
             return False
         k = np.arange(W)
         if mode == 'now':
-            return bool(np.all(fw[s:s + W] <= ws_thr) and np.all(fh[s:s + W] <= hs_thr))
+            return bool((not use_wind or np.all(fw[s:s + W] <= ws_thr)) and np.all(fh[s:s + W] <= hs_thr))
         nw = cw[s:s + W] + (yw[s] - cw[s]) * np.exp(-k / tau['wind'])
         nh = ch[s:s + W] + (yh[s] - ch[s]) * np.exp(-k / tau['wave'])
-        return bool(np.all(nw <= ws_thr) and np.all(nh <= hs_thr))
-    out = dict(W=W, thr=dict(ws=ws_thr, hs=hs_thr), rules=dict(wind=wind_rule, wave=wave_rule), tau=tau)
+        return bool((not use_wind or np.all(nw <= ws_thr)) and np.all(nh <= hs_thr))
+    out = dict(W=W, thr=dict(ws=ws_thr if use_wind else None, hs=hs_thr), rules=dict(wind=wind_rule if use_wind else '제외(정박지 대표 바람 실측 없음)', wave=wave_rule), tau=tau)
     for part, ss in (('select', [s for s in starts if s < cut]), ('report', [s for s in starts if s >= cut])):
         if not ss:
             continue
-        ok_true = {s: bool(np.all(yh[s:s + W] <= hs_thr) and np.all(yw[s:s + W] <= ws_thr)) for s in ss}
+        ok_true = {s: bool(np.all(yh[s:s + W] <= hs_thr) and (not use_wind or np.all(yw[s:s + W] <= ws_thr))) for s in ss}
         r = dict(period=[t[ss[0]], t[ss[-1]]], candidates=len(ss), truly_workable=int(sum(ok_true.values())))
         for mode in ('now', 'bst'):
             go = [s for s in ss if judge(s, mode)]
@@ -274,6 +276,17 @@ def opsim(split=0.5, W=6, ws_thr=5.0, hs_thr=1.0, wind_rule='dnv', wave_rule='op
             lost = [s for s in ss if ok_true[s] and s not in set(go)]
             r[mode] = dict(go=len(go), aborted=len(ab), abort_rate=round(len(ab) / len(go), 3) if go else None, completed=len(go) - len(ab),
                            lost_windows=len(lost), days_with_abort=len({t[s][:10] for s in ab}))
+        # 일 단위 블록 부트스트랩: 중단 수·놓친 창 수의 차이(B-STATION − 현행)
+        days = sorted({t[s][:10] for s in ss}); byday = {d: [s for s in ss if t[s][:10] == d] for d in days}
+        G = {m: {s for s in ss if judge(s, m)} for m in ('now', 'bst')}
+        rng = np.random.default_rng(20261210); dab, dlost = [], []
+        for _ in range(nboot):
+            pick = [s for d in rng.choice(days, len(days)) for s in byday[d]]
+            a = {m: sum(1 for s in pick if s in G[m] and not ok_true[s]) for m in G}
+            l = {m: sum(1 for s in pick if ok_true[s] and s not in G[m]) for m in G}
+            dab.append(a['bst'] - a['now']); dlost.append(l['bst'] - l['now'])
+        r['boot'] = dict(n_days=len(days), d_aborted=[float(np.percentile(dab, 2.5)), float(np.percentile(dab, 97.5))],
+                         d_lost=[float(np.percentile(dlost, 2.5)), float(np.percentile(dlost, 97.5))])
         out[part] = r
     return out
 
@@ -294,7 +307,7 @@ def main(hc=None, obs_train=None, out_name='fairval_report.json', weeks=6, hyb=T
         rep[var + '_full'] = run(var, None)          # 하이브리드 없이 단순 기준선만 — 자료 전 기간(사건 수 확대)
         if var == 'wind':
             rep['wind8'] = run('wind', series, thr=8.0)
-    rep['opsim'] = dict(dnv=opsim(), bias=opsim(wind_rule='raw'))
+    rep['opsim'] = dict(wave=opsim(), note='바람은 정박지 대표 실측이 없어 제외(항내 조위관측소 = 외해 부이의 약 0.4배, wind_repr.json)')
     import datetime as dt
     rep['made'] = dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).isoformat(timespec='minutes')
     json.dump(rep, open(os.path.join(TR, out_name), 'w'), ensure_ascii=False, separators=(',', ':'))

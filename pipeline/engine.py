@@ -1,10 +1,10 @@
 """B-STATION 판정 엔진.
 
 판정 등급(시간별·선종별)
-  NOGO  작업 금지  : 풍속 8m/s 초과, 유의파고 1.0m 초과, 강풍·풍랑 특보 발효, 매니폴드 상대변위 초과
-  CONT  계속만 가능: 진행 중 작업은 계속(8m/s·1.0m 이내), 새 접현은 불가(야간 5m/s 초과·시정 500m 미만·예비특보·예보 불일치)
-  GO    접현 가능  : 주간 8m/s 이하 또는 언제나 5m/s 이하, 시정 500m 이상, 특보·예비특보 없음, 동요 허용치 이내
-근거: 일본 국토교통성 LNG 벙커링 검토위원회 자료3-1 p.3(접현·지속 기준·시정 500m),
+  NOGO  금지       : 특보 발효·풍랑주의보 기준 이상, 또는 이송 한계 ①(5m/s·1.0m)과 ②(상대동요 허용 범위) 모두 미충족
+  CONT  계속만 가능: 이송 한계는 충족, 새 접현은 보류(접현 풍속 초과·②가 모델 추정뿐·시정 500m 미만·예비특보·예보 불일치)
+  GO    접현 가능  : 접현 풍속(5m/s, 숙련 주간 8m/s) 이하이고 ① 또는 실측 ② 충족, 보류 사유 없음
+근거: 일본 국토교통성 STS LNG 이송 가이드라인 제3회 개정(2025.3) p.16 §1.9, 같은 위원회 자료3-1 p.3(시정 500m),
       울산항 항만시설 운영세칙 별표1(풍랑예비특보 시 정박지 신규지정 제한), 동요 허용치는 시제품 ⑨와 동일.
 """
 import datetime as dt
@@ -13,13 +13,23 @@ import statistics as stat
 
 import motion
 
-# 1단계(운영 기본) = 일본 국토교통성 2025.3.27 개정 묘박 중 벙커링 조건: 풍속 5m/s·파고 1.0m·시정 500m, 전 선종·주야 공통
-# 2단계(가설·시나리오) = 사업자 개별 안전평가로 검증된 선종만: 주간 접현 8m/s·야간 5m/s, 지속 8m/s — 콘솔 토글로만 표시
+# 일본 국토교통성 「Ship to Ship 方式 LNG 移送 오퍼레이션 가이드라인」 제3회 개정(2025.3) p.16 §1.9 묘박 중 조건
+#   이송 한계 = ① 풍속 5m/s·파고 1.0m 이하  또는  ② 두 선박 계류 중 상대동요량이 허용 범위 안(허용치는 사업자가 호스 사양으로 정함,
+#               Surge ±1.0m·Sway +0.75m는 참고치).  ①②는 택일(いずれか).
+#   접현 = 풍속 5m/s 이하(주야), §1.10 숙련 판정 후에는 주간에 한해 8m/s 이하.
+# B-STATION 규칙(운영자가 환경변수로 정함)
+#   BSTATION_RULE = jp12(기본, ① 또는 ②) | jp1(①만)
+#   BSTATION_SKILLED = 1 이면 숙련 주간 8m/s 접현 적용
+#   BSTATION_LIM_SURGE / BSTATION_LIM_SWAY = 사업자 허용치(m)
+#   ②는 실측 상대동요(h['mo_meas'])가 있으면 그것으로, 없으면 모델 추정으로 계산하되 모델만으로는 신규 접현을 열지 않는다.
 import os as _os
-PHASE = int(_os.environ.get('BSTATION_PHASE', '1'))
-WS_P1 = 5.0
-WS_P2_CONT, WS_P2_NIGHT = 8.0, 5.0
-WS_CONT, WS_NIGHT = (WS_P1, WS_P1) if PHASE == 1 else (WS_P2_CONT, WS_P2_NIGHT)
+RULE = _os.environ.get('BSTATION_RULE', 'jp12')
+SKILLED = _os.environ.get('BSTATION_SKILLED', '0') == '1'
+LIM_SURGE = float(_os.environ.get('BSTATION_LIM_SURGE', motion.LIMIT_SURGE))
+LIM_SWAY = float(_os.environ.get('BSTATION_LIM_SWAY', motion.LIMIT_SWAY))
+WS_CONTACT, WS_CONTACT_SKILLED, WS_1 = 5.0, 8.0, 5.0
+STORM_WS, STORM_HS = 14.0, 3.0      # 풍랑주의보 해상 기준(풍속 14m/s·유의파고 3m) — 특보 자료가 늦어도 이 이상은 금지
+PHASE = 2 if SKILLED else 1          # 화면 표시용(1=기본, 2=숙련 주간 8m/s)
 HS_MAX, VIS_MIN = 1.0, 500.0
 DAY0, DAY1 = 6, 18
 # DNV(2011) 표 4-2 예보 B급 α — 예보로 신규 접현을 계획할 때 한도에 곱한다(실측 시각 제외). 울산 실측 6주 전진 검증에서 지역 α 0.74~0.83으로 적정 확인
@@ -74,33 +84,65 @@ def stats(pairs, thr=HS_MAX):
     return dict(n=n, bias=round(bias, 3), rmse=round(rmse, 3), r=round(r, 3) if r is not None else None, agree=round(agree, 3), miss=miss)
 
 
-def classify(h, case, started=False, phase=None):
-    """한 시간·한 선종 판정. h: 융합 자료 dict. 반환 (code, [사유]). phase=2면 2단계 가설 기준으로 따로 계산."""
-    ws_cont, ws_night = (WS_CONT, WS_NIGHT) if (phase or PHASE) == PHASE else ((WS_P1, WS_P1) if phase == 1 else (WS_P2_CONT, WS_P2_NIGHT))
+def _within(mo):
+    return mo is not None and mo[0] <= LIM_SURGE and mo[1] <= LIM_SWAY
+
+
+def classify(h, case, started=False, phase=None, rule=None, skilled=None):
+    """한 시간·한 선종 판정. 반환 (code, [사유]).
+    GO=접현·이송 가능, CONT=진행 중 이송만 계속(신규 접현 보류), NOGO=금지, HOLD=자료 없음.
+    phase=2 는 숙련 주간 8m/s 접현(skilled=True)과 같다."""
+    rule = rule or RULE
+    skilled = SKILLED if skilled is None else skilled
+    if phase == 2:
+        skilled = True
+    elif phase == 1:
+        skilled = False
     hard, soft = [], []
     ws, hs = h.get('ws'), h.get('hs')
     if ws is None or hs is None:
         return 'HOLD', ['자료 없음']
     if h.get('warn'):
         hard.append(h['warn'] + ' 발효')
-    if ws > ws_cont:
-        hard.append(f'풍속 {ws:.1f}m/s > {ws_cont:g}')
-    if hs > HS_MAX:
-        hard.append(f'파고 {hs:.1f}m > 1.0')
-    if h.get('hyb_wave') is not None and hs <= HS_MAX:
-        hw = h['hyb_wave']
-        hard.append('하이브리드 위험 판정: 파고 1.0m 초과 ' + (f"(판정값 {hw['v']:.2f}m)" if hw.get('v') is not None else f"(확률 {round(hw['p'] * 100)}%)"))
-    mo = (h.get('mo') or {}).get(case)
-    if mo and (mo[0] > motion.LIMIT_SURGE or mo[1] > motion.LIMIT_SWAY):
-        hard.append(f'매니폴드 변위 초과(앞뒤 {mo[0]:.2f}m·옆 {mo[1]:.2f}m)')
+    if ws >= STORM_WS or hs >= STORM_HS:
+        hard.append(f'풍랑주의보 기준 이상(풍속 {ws:.1f}m/s·파고 {hs:.1f}m)')
+    meas = (h.get('mo_meas') or {}).get(case)
+    model = (h.get('mo') or {}).get(case)
+    hw = h.get('hyb_wave')
+    c1 = ws <= WS_1 and hs <= HS_MAX and hw is None
+    c2_meas = _within(meas)
+    c2_model = meas is None and _within(model)
+    c2 = (rule == 'jp12') and (c2_meas or c2_model)
+    if not (c1 or c2):
+        why = []
+        if ws > WS_1:
+            why.append(f'풍속 {ws:.1f}m/s > 5')
+        if hs > HS_MAX:
+            why.append(f'파고 {hs:.1f}m > 1.0')
+        if hw is not None and hs <= HS_MAX:
+            why.append('하이브리드 위험 판정: 파고 1.0m 초과 ' + (f"(판정값 {hw['v']:.2f}m)" if hw.get('v') is not None else f"(확률 {round(hw['p'] * 100)}%)"))
+        mo = meas or model
+        if rule == 'jp12':
+            why.append('② 상대동요 ' + ('자료 없음' if mo is None else f"초과(앞뒤 {mo[0]:.2f}m·옆 {mo[1]:.2f}m, 허용 {LIM_SURGE:g}·{LIM_SWAY:g})"))
+        hard.append(('이송 한계 ①② 모두 미충족: ' if rule == 'jp12' else '이송 한계 ① 미충족: ') + ' / '.join(why))
     if hard:
         return 'NOGO', hard
     hr = parse_t(h['t']).hour
-    if not ((DAY0 <= hr < DAY1) or ws <= ws_night):
-        soft.append(f'야간 접현은 {ws_night:g}m/s 이하만(현재 {ws:.1f})')
-    if h.get('hyb_wind5') is not None and ws <= 5.0 and (ws_cont <= 5.0 or not (DAY0 <= hr < DAY1)):
+    day = DAY0 <= hr < DAY1
+    ws_contact = WS_CONTACT_SKILLED if (skilled and day) else WS_CONTACT
+    if ws > ws_contact:
+        soft.append(f'신규 접현은 {ws_contact:g}m/s 이하만(현재 {ws:.1f}' + (', 숙련 주간 8m/s 적용' if skilled and day else '') + ')')
+    if not c1:
+        if c2_meas:
+            pass      # 실측 ②로 이송 한계 충족 — 접현 풍속만 보면 된다
+        else:
+            soft.append(f"② 모델 추정 상대동요 허용 범위 내(앞뒤 {model[0]:.2f}m·옆 {model[1]:.2f}m) — 실측 확인 전 신규 접현 보류")
+    elif (model is not None or meas is not None) and not _within(meas or model):
+        mo = meas or model
+        soft.append(f"① 충족이나 {'실측' if meas else '추정'} 상대동요 허용치 초과(앞뒤 {mo[0]:.2f}m·옆 {mo[1]:.2f}m) — 계류·호스 점검 후 접현")
+    if h.get('hyb_wind5') is not None and ws <= 5.0 and not (skilled and day):
         hv = h['hyb_wind5']
-        soft.append('하이브리드 위험 판정: 야간 풍속 5m/s 초과 ' + (f"(판정값 {hv['v']:.1f}m/s)" if hv.get('v') is not None else f"(확률 {round(hv['p'] * 100)}%)"))
+        soft.append('하이브리드 위험 판정: 풍속 5m/s 초과 ' + (f"(판정값 {hv['v']:.1f}m/s)" if hv.get('v') is not None else f"(확률 {round(hv['p'] * 100)}%)"))
     if h.get('vis') is not None and h['vis'] < VIS_MIN:
         soft.append(f"시정 {h['vis']:.0f}m < 500")
     if h.get('warn_unknown'):
@@ -115,6 +157,7 @@ def classify(h, case, started=False, phase=None):
         soft.append(h['dnv'])
     if h.get('swell'):
         soft.append(f"기상청 너울 위험예측 {['', '관심', '주의', '경계', '위험'][min(h['swell'], 4)]}")
+    soft = [x for x in soft if x]
     if soft:
         return 'CONT', soft
     return 'GO', []

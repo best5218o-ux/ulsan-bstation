@@ -237,6 +237,8 @@ def apply_hybrid(rows, base, mm, sea, now, mmst=None):
         return o[field] - r[bkey], E.parse_t(k)
     ew, tw = anchor('22483', 'hs', '_bw')
     ev, tv = anchor('695851', 'ws', '_bv')
+    if ev is not None and ev < 0:      # 항내 조위관측소는 정박지 바람을 낮게 잰다(외해 부이 대비 약 0.4배) — 예보를 낮추는 데 쓰지 않는다
+        ev = 0.0
     tau_w = (nud.get('wave') or {}).get('tau', 18); tau_v = (nud.get('wind') or {}).get('tau', 8)
     n_used = 0
     for h in rows:
@@ -419,7 +421,8 @@ def main():
             ws, wd, wsrc = ult[k]['ws'], ult[k]['wd'], '기상청 초단기'
         hs_raw = o.get('hs')
         hs = E.apply_correction(corr, hs_raw, o.get('wdir'))
-        h = dict(t=k, ws=ws, wd=wd, wsrc=wsrc, gust=o.get('gust'), hs_raw=hs_raw, hs=round(hs, 2) if hs is not None else None,
+        h = dict(t=k, ws=ws, wd=wd, wsrc=wsrc, gust=o.get('gust') if wsrc == 'ECMWF' else None,   # 돌풍은 같은 출처일 때만(출처가 섞이면 돌풍<평균 역전)
+                  hs_raw=hs_raw, hs=round(hs, 2) if hs is not None else None,
                  hs_up=round(hs + q95, 2) if hs is not None and q95 is not None else None,
                  hs_kma=(vil_m.get(k) or {}).get('hs'), tm=o.get('tm'), wdir=o.get('wdir'), vis=o.get('vis'),
                  cur=cur_m.get(k, (None,))[0], curd=cur_m.get(k, (None, None))[1], pre=pre_m.get(k))
@@ -443,7 +446,7 @@ def main():
         if d <= base or h.get('hs') is None or h.get('ws') is None:
             continue
         night = not (E.DAY0 <= d.hour < E.DAY1)
-        lim_ws = (E.WS_NIGHT if night else E.WS_CONT) * E.ALPHA_WS
+        lim_ws = (E.WS_CONTACT_SKILLED if (E.SKILLED and not night) else E.WS_CONTACT) * E.ALPHA_WS
         if h['hs'] > E.HS_MAX * E.ALPHA_HS or h['ws'] > lim_ws:
             h['dnv'] = f"예보 여유 부족(DNV α: 파고 {E.HS_MAX * E.ALPHA_HS:.2f}m·풍속 {lim_ws:.1f}m/s 이하에서 신규 접현)"
     E.add_motion(rows)
@@ -461,7 +464,7 @@ def main():
     wobs = []
     w = sea.get('695851')
     if w and w.get('ws') is not None and (age_min(w['t'], now) or 1e9) <= FRESH_MIN:
-        wobs.append((w['ws'], w['wd'], f"울산 등표 {w['ws']}m/s ({w['t'][11:16]})"))
+        wobs.append((w['ws'], w['wd'], f"울산 조위관측소(항내) {w['ws']}m/s ({w['t'][11:16]})"))
     dtl = (res.get('dt') or [])
     if dtl and dtl[-1].get('ws') is not None and (age_min(dtl[-1]['t'], now) or 1e9) <= 30:
         wobs.append((dtl[-1]['ws'], dtl[-1]['wd'], f"울산 조위관측소 {dtl[-1]['ws']}m/s ({dtl[-1]['t'][11:16]}, 10분값)"))
@@ -586,7 +589,8 @@ def main():
     _sh = jload(os.path.join(ROOT, 'ops', 'data', 'train', 'sts_history.json'), {})
     pairs_now = ST.detect(ships, [x['nm'] for x in _sh.get('suppliers', [])])
     events = ST.update(events, pairs_now, now.isoformat(timespec='minutes'),
-                       dict(ws=cur_row.get('ws'), hs=cur_row.get('hs'), gust=(w or {}).get('gust')))
+                       dict(ws=cur_row.get('ws'), hs=cur_row.get('hs'),
+                            gust=(lambda g: g if g is not None and g >= (cur_row.get('ws') or 0) else None)((w or {}).get('gust'))))
     jsave(os.path.join(ARC, 'sts_events.json'), events)
 
     # ── 앙상블 완료 확률(구성원별 판정, 자료 바뀔 때만 다시 계산) ────────
@@ -616,7 +620,7 @@ def main():
     obs_ws = {k: (v.get('695851') or {}).get('ws') for k, v in obs_db.items() if (v.get('695851') or {}).get('ws') is not None}
     obs_hs = {k: (v.get('22483') or {}).get('hs') for k, v in obs_db.items() if (v.get('22483') or {}).get('hs') is not None}
     verification = dict(ecmwf_wind=V.wind_by_lead(res.get('prev'), obs_ws), own=V.own_by_lead(snaps, obs_hs, obs_ws),
-                        note='바람 실측 = 울산 등표(항내), 파고 실측 = 간절곶 파고부이')
+                        note='바람 실측 = 울산 조위관측소(항내, 695851), 파고 실측 = 간절곶 파고부이')
 
     # ── 자료 상태 ─────────────────────────────────────────────
     crit = {'sea', 'om', 'warn', 'vil'}
@@ -652,7 +656,7 @@ def main():
 
     live = dict(
         generated=now.isoformat(timespec='seconds'), run_sec=round(time.time() - t0, 1), health=health, version='B-STATION ops 3.0', cadence_min=5,
-        site=S.SITE, thresholds=dict(phase=E.PHASE, ws_cont=E.WS_CONT, ws_night=E.WS_NIGHT, hs=E.HS_MAX, vis=E.VIS_MIN, surge=1.0, sway=0.75, day=[E.DAY0, E.DAY1], phase2=dict(ws_cont=E.WS_P2_CONT, ws_night=E.WS_P2_NIGHT, note='2단계 가설: 사업자 개별 안전평가로 검증된 선종만 — 콘솔 참고 표시')),
+        site=S.SITE, thresholds=dict(phase=E.PHASE, rule=E.RULE, skilled=E.SKILLED, ws_contact=E.WS_CONTACT, ws_contact_skilled=E.WS_CONTACT_SKILLED, ws_1=E.WS_1, hs=E.HS_MAX, vis=E.VIS_MIN, surge=E.LIM_SURGE, sway=E.LIM_SWAY, storm_ws=E.STORM_WS, storm_hs=E.STORM_HS, day=[E.DAY0, E.DAY1], src='일본 국토교통성 STS LNG 이송 가이드라인 제3회 개정(2025.3) p.16 §1.9', phase2=dict(note='숙련(§1.10) 판정 후 주간 접현 8m/s — 같은 이송 한계(① 또는 ②)')),
         cases=E.CASE_LABEL, status=status, warn=warn, obs=sea, dt=(res.get('dt') or [])[-6:], buoy_series=res.get('buoy') or [], obs_used=obs_used,
         now=dict(row=cur_row, verdict=verdict, verdict_p2=verdict_p2, real_heading=real_heading), rows=rows, validation=val, verification=verification,
         currents={k: dict(name=v['name'], lat=v['lat'], lon=v['lon']) for k, v in cur.items()}, hf=res.get('hf'),
@@ -721,8 +725,8 @@ def sim_block(rows, base, ensd, now):
         hrs.append(dict(t=h['t'], ws=h.get('ws'), hs=h.get('hs'), warn=bool(h.get('warn') or h.get('hyb_wave')), soft=soft_other, vis=h.get('vis'),
                         mo={c: (None if not (h.get('mo') or {}).get(c) else [round(h['mo'][c][0], 3), round(h['mo'][c][1], 3)]) for c in E.CASE_KEYS},
                         ens=em.get(k)))
-    return dict(hours=hrs, resid=rs, limits=dict(ws_cont=E.WS_CONT, ws_night=E.WS_NIGHT, hs=E.HS_MAX, vis=E.VIS_MIN, day=[E.DAY0, E.DAY1],
-                                                   surge=motion.LIMIT_SURGE, sway=motion.LIMIT_SWAY),
+    return dict(hours=hrs, resid=rs, limits=dict(ws_contact=E.WS_CONTACT, ws_1=E.WS_1, hs=E.HS_MAX, vis=E.VIS_MIN, day=[E.DAY0, E.DAY1], storm_ws=E.STORM_WS, storm_hs=E.STORM_HS,
+                                                   surge=E.LIM_SURGE, sway=E.LIM_SWAY),
                 dnv=dict(a_hs=0.74, a_ws=0.80, src='DNV(2011) 표 4-2(예보 B급) — Gintautas·Sørensen DECOFF 보고서 표 9.1 재인용'))
 
 
