@@ -46,7 +46,7 @@ def publish_live():
 
 
 def commit_archive():
-    sh('git add ops/data/archive')
+    sh('git add ops/data/archive ops/data/train/hybrid_report.json ops/data/train/obs_train.json')
     if subprocess.run('git diff --cached --quiet', cwd=ROOT, shell=True).returncode == 0:
         return 'no-change'
     sh('git -c user.name=B-STATION -c user.email=bstation-ops@users.noreply.github.com commit -qm "운영 기록 ' + dt.datetime.now().strftime('%Y-%m-%dT%H:%M') + '"')
@@ -54,9 +54,34 @@ def commit_archive():
     for _ in range(3):
         if subprocess.run(f'git push -q "{url}" HEAD:main', cwd=ROOT, shell=True).returncode == 0:
             return 'pushed'
-        subprocess.run(f'git fetch -q "{url}" main && git rebase -X theirs FETCH_HEAD || git rebase --abort', cwd=ROOT, shell=True)
+        merge_onto_remote(url)
         time.sleep(5)
     raise RuntimeError('아카이브 푸시 실패')
+
+
+UNION = ('ops/data/archive/obs_hourly.json', 'ops/data/archive/model_hourly.json')
+
+
+def merge_onto_remote(url):
+    """원격 main 위에 이번 기록을 얹는다. 시간자료(실측·모델)는 양쪽 합집합 — 어느 쪽 기록도 지우지 않는다."""
+    import json
+    sh(f'git fetch -q "{url}" main')
+    mine = {}
+    for f in UNION:
+        p = os.path.join(ROOT, f)
+        mine[f] = json.load(open(p)) if os.path.exists(p) else {}
+    sh('git reset -q --soft FETCH_HEAD')
+    for f in UNION:
+        try:
+            theirs = json.loads(sh(f'git show FETCH_HEAD:{f}'))
+        except Exception:  # noqa: BLE001
+            theirs = {}
+        out = theirs
+        for k, v in mine[f].items():
+            out.setdefault(k, {}).update(v)
+        json.dump(out, open(os.path.join(ROOT, f), 'w'), ensure_ascii=False, separators=(',', ':'))
+    sh('git add ops/data/archive ops/data/train/hybrid_report.json ops/data/train/obs_train.json')
+    sh('git -c user.name=B-STATION -c user.email=bstation-ops@users.noreply.github.com commit -qm "운영 기록(병합) ' + dt.datetime.now().strftime('%Y-%m-%dT%H:%M') + '" || true', check=False)
 
 
 def main():
@@ -66,6 +91,15 @@ def main():
     ap.add_argument('--publish', action='store_true')
     a = ap.parse_args()
     end = time.time() + a.minutes * 60
+    # 하이브리드 전진 검증 보고서가 7일 넘었으면 다시 만든다(약 5분, 실제 과거 예보·실측으로)
+    try:
+        import json as _j, hybrid, hindcast
+        rep = _j.load(open(hybrid.REPORT)) if os.path.exists(hybrid.REPORT) else {}
+        made = dt.datetime.fromisoformat(rep['made']) if rep.get('made') else None
+        if made is None or (dt.datetime.now(made.tzinfo) - made).days >= 7:
+            hindcast.fetch(); hybrid.train_all(); print('하이브리드 전진 검증 갱신', flush=True)
+    except Exception:  # noqa: BLE001
+        traceback.print_exc()
     last_arc = time.time()
     n = fails = 0
     while True:

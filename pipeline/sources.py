@@ -449,3 +449,32 @@ def kma_grid_e3(hub, now=None):
         return rows, _st(src, bool(rows), len(rows), (f"최근 {rows[-1]['t'][11:16]} 시정 {rows[-1]['vis']:.0f}m" if rows and rows[-1]['vis'] is not None else ''))
     except Exception as e:  # noqa: BLE001
         return None, _st(src, False, 0, str(e))
+
+
+# ── 다중 물리모델 실시간 예보(하이브리드 L1) ─────────────────────────
+WIND_MODELS = ['ecmwf_ifs025', 'gfs_seamless', 'icon_seamless', 'jma_seamless', 'meteofrance_seamless', 'ukmo_seamless']
+WAVE_MODELS = ['meteofrance_wave', 'ecmwf_wam025', 'ncep_gfswave025', 'gwam']
+
+
+def multi_models(days=7):
+    src = '다중 물리모델(바람 6·파고 4)'
+    try:
+        w = json.loads(_get('https://api.open-meteo.com/v1/forecast', dict(
+            latitude=SITE['lat'], longitude=SITE['lon'], hourly='wind_speed_10m,wind_direction_10m', models=','.join(WIND_MODELS),
+            past_days=1, forecast_days=days, wind_speed_unit='ms', timezone='Asia/Seoul'), timeout=60))['hourly']
+        m = json.loads(_get('https://marine-api.open-meteo.com/v1/marine', dict(
+            latitude=WAVE_PT['lat'], longitude=WAVE_PT['lon'], hourly='wave_height,wave_direction', models=','.join(WAVE_MODELS),
+            past_days=1, forecast_days=days, timezone='Asia/Seoul'), timeout=60))['hourly']
+        out = {}
+        for i, t in enumerate(w['time']):
+            out[t] = dict(wind={k: w.get(f'wind_speed_10m_{k}', [None] * (i + 1))[i] for k in WIND_MODELS},
+                          wd=w.get('wind_direction_10m_ecmwf_ifs025', [None] * (i + 1))[i])
+        for i, t in enumerate(m['time']):
+            o = out.setdefault(t, dict(wind={}, wd=None))
+            o['wave'] = {k: m.get(f'wave_height_{k}', [None] * (i + 1))[i] for k in WAVE_MODELS}
+            o['wdir'] = m.get('wave_direction_meteofrance_wave', [None] * (i + 1))[i]
+        nw = sum(any(v is not None for v in o['wind'].values()) for o in out.values())
+        nv = sum(any(v is not None for v in (o.get('wave') or {}).values()) for o in out.values())
+        return out, _st(src, nw > 0 and nv > 0, len(out), f'바람 {nw}시간·파고 {nv}시간')
+    except Exception as e:  # noqa: BLE001
+        return None, _st(src, False, 0, str(e))

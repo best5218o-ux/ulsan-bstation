@@ -15,6 +15,7 @@ import motion        # noqa: E402
 import sources as S  # noqa: E402
 import sts as ST     # noqa: E402
 import verify as V   # noqa: E402
+import hybrid as HY  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 OUT = os.path.join(ROOT, 'ops', 'data')
@@ -24,7 +25,7 @@ ANCH = json.load(open(os.path.join(os.path.dirname(__file__), 'anchors.json')))
 SITE_URL = 'https://best5218o-ux.github.io/ulsan-bstation/ops/'
 FRESH_MIN = 90
 SPAN_PAST, SPAN_FUT = 48, 168
-TTL = dict(sea=5, dt=5, ais=5, warn=5, ultra=10, vil=30, buoy=30, hf=20, nvgt=30, cur=360, om=60, ens=180, prev=720, rww3=180, sfc=10, grid=5)
+TTL = dict(sea=5, dt=5, ais=5, warn=5, ultra=10, vil=30, buoy=30, hf=20, nvgt=30, cur=360, om=60, ens=180, prev=720, rww3=180, sfc=10, grid=5, mm=60)
 
 
 def jload(p, d):
@@ -103,6 +104,103 @@ def hf_near(hf, lat, lon, k=4):
                 km=round(math.hypot((near[0][0] - lat) * 111.3, (near[0][1] - lon) * 90.7), 2), n=len(near))
 
 
+_HYB = {}
+
+
+def hybrid_models(now):
+    """하루 한 번(또는 프로세스 시작 때) 최신 실측까지 다시 학습한다. 학습 자료가 없으면 None."""
+    day = now.strftime('%Y-%m-%d')
+    if _HYB.get('day') == day:
+        return _HYB
+    try:
+        if not os.path.exists(HY.HC) or (time.time() - os.path.getmtime(HY.HC)) > 12 * 3600:
+            import hindcast
+            hindcast.fetch()
+        t0 = time.time()
+        _HYB.update(day=day, wave=HY.train_final('wave'), wind=HY.train_final('wind'), sec=round(time.time() - t0, 1),
+                    report=jload(HY.REPORT, None))
+    except Exception as e:  # noqa: BLE001
+        print('하이브리드 학습 실패:', e)
+        _HYB.update(day=day, wave=None, wind=None, err=str(e))
+    return _HYB
+
+
+def apply_hybrid(rows, base, mm, sea, now):
+    H = hybrid_models(now)
+    rep = H.get('report') or {}
+    plan = rep.get('plan') or {}
+    nud = rep.get('nudge') or {}
+    if not mm or not H.get('wave') or not H.get('wind'):
+        return dict(on=False, msg=H.get('err', '학습 자료 없음'))
+    pw = {}
+    for h in rows:
+        t = h['t']; o = mm.get(t)
+        if not o:
+            continue
+        d = E.parse_t(t)
+        L = max(0, min(5, int((d - base).total_seconds() // 86400)))
+        a = HY.predict(H['wave'], o.get('wave') or {}, o.get('wdir'), d.hour, L, 'wave')
+        b = HY.predict(H['wind'], o.get('wind') or {}, o.get('wd'), d.hour, L, 'wind')
+        pw[t] = (a, b, L)
+    # 선행시간별 운영 방식(계획)에 따른 동화 전 점 예측
+    for h in rows:
+        if h['t'] not in pw:
+            continue
+        a, b, L = pw[h['t']]
+        pl_w = (plan.get('wave') or {}).get(str(L), {})
+        if a:
+            h['_bw'] = a['point'] if pl_w.get('point') == 'hybrid' else (h['hs'] if h.get('hs') is not None else a['op'])
+            h['_bw_off'] = h['_bw'] - a['point']
+        if b:
+            h['_bv'] = b['point']
+    rmap = {h['t']: h for h in rows}
+
+    # L4 실측 동화: 최신 실측 시각의 (같은 계열) 예측 오차를 지수 감쇠로 앞 시간들에 더한다
+    def anchor(obs_key, field, bkey):
+        o = sea.get(obs_key)
+        if not o or o.get(field) is None:
+            return None, None
+        k = o['t'][:13] + ':00'
+        r = rmap.get(k)
+        if not r or r.get(bkey) is None:
+            return None, None
+        return o[field] - r[bkey], E.parse_t(k)
+    ew, tw = anchor('22483', 'hs', '_bw')
+    ev, tv = anchor('695851', 'ws', '_bv')
+    tau_w = (nud.get('wave') or {}).get('tau', 18); tau_v = (nud.get('wind') or {}).get('tau', 8)
+    n_used = 0
+    for h in rows:
+        if h['t'] not in pw:
+            continue
+        a, b, L = pw[h['t']]
+        d = E.parse_t(h['t'])
+        pl_w = (plan.get('wave') or {}).get(str(L), {}); pl_v = (plan.get('wind') or {}).get(str(L), {})
+        if a and h.get('_bw') is not None:
+            pt = h['_bw']
+            if ew is not None and d >= tw:
+                pt = max(0.0, pt + ew * math.exp(-(d - tw).total_seconds() / 3600 / tau_w))
+            sh = pt - a['point']
+            h['hs_hyb'] = round(pt, 2); h['p_hs'] = HY.prob_at(H['wave'], L, pt); h['hs_pi'] = [round(max(0, a['lo'] + sh), 2), round(a['hi'] + sh, 2)]
+            if d >= base:
+                h['hs'] = round(pt, 2)
+            if pl_w.get('decision') == 'hybrid' and a['exceed'] and d >= base:
+                h['hyb_wave'] = dict(p=a['prob'], v=a['dv'])
+        if b and h.get('_bv') is not None:
+            pv = h['_bv']
+            if ev is not None and d >= tv:
+                pv = max(0.0, pv + ev * math.exp(-(d - tv).total_seconds() / 3600 / tau_v))
+            h['ws_hyb'] = round(pv, 1); h['p_ws5'] = HY.prob_at(H['wind'], L, pv)
+            if d >= base and pl_v.get('point') == 'hybrid' and (h.get('ws') is None or pv > h['ws']):
+                h['ws'] = round(pv, 1); h['wsrc'] = (h.get('wsrc') or '') + '→하이브리드'
+            if pl_v.get('decision') == 'hybrid' and b['exceed'] and d >= base:
+                h['hyb_wind5'] = dict(p=b['prob'], v=b['dv'])
+        n_used += 1
+    for h in rows:
+        h.pop('_bw', None); h.pop('_bw_off', None); h.pop('_bv', None)
+    return dict(on=True, hours=n_used, train_sec=H.get('sec'), nudge=dict(wave=dict(e0=round(ew, 2) if ew is not None else None, tau=tau_w),
+                                                                         wind=dict(e0=round(ev, 2) if ev is not None else None, tau=tau_v)))
+
+
 def main():
     t0 = time.time()
     now = S.now_kst()
@@ -114,6 +212,7 @@ def main():
         'nvgt': lambda: S.upa_nvgt(dgk), 'om': lambda: S.openmeteo(7, 2), 'dt': lambda: S.khoa_dt(dgk), 'hf': lambda: S.khoa_hf(dgk),
         'ens': lambda: S.ensemble(7), 'prev': lambda: S.previous_runs(30),
         'rww3': lambda: S.kma_rww3(hub, now), 'sfc': lambda: S.kma_sfc_ulsan(hub, now), 'grid': lambda: S.kma_grid_e3(hub, now),
+        'mm': lambda: S.multi_models(7),
         'buoy': lambda: S.kma_buoy_series(hub, (now - dt.timedelta(hours=3)).strftime('%Y%m%d%H%M'), now.strftime('%Y%m%d%H%M')),
     }
     res, status = {}, []
@@ -167,7 +266,7 @@ def main():
     for r in vil:
         if r['hs'] is not None and E.parse_t(r['t']) <= (now + dt.timedelta(hours=3)).replace(tzinfo=None):
             mod_db.setdefault(r['t'], {})['kma'] = r['hs']
-    cut = (now - dt.timedelta(days=90)).strftime('%Y-%m-%dT%H:00')
+    cut = (now - dt.timedelta(days=110)).strftime('%Y-%m-%dT%H:00')   # 하이브리드 학습에 100일 이상 필요
     obs_db = {k: v for k, v in obs_db.items() if k >= cut}
     mod_db = {k: v for k, v in mod_db.items() if k >= cut}
     jsave(os.path.join(ARC, 'obs_hourly.json'), obs_db)
@@ -245,6 +344,7 @@ def main():
         if not res.get('warn') and base <= d <= base + dt.timedelta(hours=24):
             h['warn_unknown'] = True
         rows.append(h)
+    hyb = apply_hybrid(rows, base, res.get('mm'), sea, now)
     E.add_motion(rows)
     for h in rows:
         h['code'], h['why'] = {}, {}
@@ -386,12 +486,12 @@ def main():
     jsave(os.path.join(ARC, 'state.json'), state)
 
     live = dict(
-        generated=now.isoformat(timespec='seconds'), run_sec=round(time.time() - t0, 1), health=health, version='B-STATION ops 2.1', cadence_min=5,
+        generated=now.isoformat(timespec='seconds'), run_sec=round(time.time() - t0, 1), health=health, version='B-STATION ops 3.0', cadence_min=5,
         site=S.SITE, thresholds=dict(ws_cont=E.WS_CONT, ws_night=E.WS_NIGHT, hs=E.HS_MAX, vis=E.VIS_MIN, surge=1.0, sway=0.75, day=[E.DAY0, E.DAY1]),
         cases=E.CASE_LABEL, status=status, warn=warn, obs=sea, dt=(res.get('dt') or [])[-6:], buoy_series=res.get('buoy') or [], obs_used=obs_used,
         now=dict(row=cur_row, verdict=verdict, real_heading=real_heading), rows=rows, validation=val, verification=verification,
         currents={k: dict(name=v['name'], lat=v['lat'], lon=v['lon']) for k, v in cur.items()}, hf=res.get('hf'),
-        rww3=rww3 or None, sfc=(res.get('sfc') or [])[-6:], grid=(res.get('grid') or [])[-6:],
+        rww3=rww3 or None, hybrid=dict(state=hyb, report=_report_lite(HY_REPORT_CACHE())), sfc=(res.get('sfc') or [])[-6:], grid=(res.get('grid') or [])[-6:],
         ships=ships, occupancy=occ, sts=dict(now=pairs_now, events=events[:50], summary=ST.summary(events)),
         ens=ens_out, alerts=al[:20], push_sent=sent, anchors=ANCH, vil_base=(res.get('vil') or {}).get('base'))
     jsave(os.path.join(OUT, 'live.json'), live)
@@ -404,6 +504,22 @@ def main():
                           now=verdict[ck]['code'], corr=[corr['method'], round(corr['f'], 3)], q95=q95, ens=bool(ens_out), sts=len(pairs_now),
                           win=first_win, p6=p6, alerts=len(new_alerts)), ensure_ascii=False))
     return live
+
+
+def HY_REPORT_CACHE():
+    return _HYB.get('report') or jload(HY.REPORT, None)
+
+
+def _report_lite(r):
+    if not r:
+        return None
+    out = dict(made=r.get('made'), plan=r.get('plan'), nudge=r.get('nudge'), train_sec=r.get('train_sec'))
+    for v in ('wave', 'wind'):
+        B = r.get(v) or {}
+        out[v] = dict(thr=B.get('thr'), unit=B.get('unit'), models=B.get('models'), weeks=B.get('weeks'),
+                      leads={L: {k: R[k] for k in ('op', 'raw_mean', 'mos', 'stack', 'gbm', 'point', 'decision', 'brier', 'brier_clim', 'members', 'picks') if k in R}
+                             for L, R in (B.get('leads') or {}).items()})
+    return out
 
 
 if __name__ == '__main__':

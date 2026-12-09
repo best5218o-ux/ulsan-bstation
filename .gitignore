@@ -3,3 +3,4 @@ __pycache__/
 *.tmp
 ops/data/live.json
 ops/data/cache/
+ops/data/train/hindcast.json

@@ -57,6 +57,13 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:6px 8px;b
 .note{font-size:12px;color:var(--mu);border-left:3px solid var(--ln);padding-left:8px;margin-top:8px}
 .tip{position:fixed;pointer-events:none;background:#061020;border:1px solid var(--ln);border-radius:6px;padding:6px 8px;font-size:12px;z-index:3000;display:none;max-width:320px}
 footer{max-width:1320px;margin:0 auto;padding:4px 14px 30px;color:var(--mu);font-size:12px}
+.hflow{display:flex;gap:6px;align-items:stretch;flex-wrap:wrap;margin-bottom:10px}
+.hflow .hb{flex:1 1 150px;background:var(--pn2);border:1px solid var(--ln);border-radius:9px;padding:8px 10px;position:relative}
+.hflow .hb b{display:block;font-size:12.5px;color:var(--ac)}.hflow .hb .t{font-size:13.5px;font-weight:800;margin:2px 0}.hflow .hb .d{font-size:11.5px;color:var(--mu)}
+.hflow .ar{align-self:center;color:var(--mu);font-size:16px}
+.hgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:6px}@media(max-width:980px){.hgrid{grid-template-columns:1fr}}
+.dn{color:var(--go);font-weight:700}.up{color:var(--ng);font-weight:700}.tag{display:inline-block;padding:0 6px;border-radius:5px;font-size:11px;font-weight:700}
+.hgrid td:first-child{white-space:nowrap}.tag-h{background:rgba(74,163,255,.18);color:var(--ac)}.tag-o{background:rgba(143,166,196,.15);color:var(--mu)}
 .err{background:rgba(229,72,77,.12);border:1px solid var(--ng);padding:10px;border-radius:8px}
 </style>
 </head>
@@ -67,7 +74,7 @@ footer{max-width:1320px;margin:0 auto;padding:4px 14px 30px;color:var(--mu);font
   <span class="sp"></span>
   <label class="sm mu">대상 선박 <select id="case"></select></label>
   <span class="sm mu" id="upd"></span>
-  <a class="sm" href="../">시제품 분석 화면 →</a> <a class="sm" href="RESEARCH.md">고도화 연구 →</a>
+  <a class="sm" href="../">시제품 분석 화면 →</a> <a class="sm" href="RESEARCH.md">고도화 연구 →</a> <a class="sm" href="HYBRID.md">하이브리드 엔진 →</a>
 </header>
 <main>
   <section class="card c12" id="nowcard">
@@ -111,6 +118,12 @@ footer{max-width:1320px;margin:0 auto;padding:4px 14px 30px;color:var(--mu);font
     <div class="legend"><span><i style="background:#4aa3ff"></i>풍속(m/s, 왼쪽)</span><span><i style="background:#f0a33a"></i>판정 파고(보정, m, 오른쪽)</span><span><i style="background:#c78bff"></i>기상청 단기예보 파고</span><span><i style="background:#ffffff"></i>매니폴드 변위 비율(허용치=1)</span><span><i style="background:rgba(240,163,58,.25)"></i>파고 95% 상한(등각 예측)</span><span>점선 = 기준(8m/s·5m/s·1.0m)</span></div>
   </section>
 
+  <section class="card c12" id="hybcard">
+    <h2>다중 하이브리드 예측 엔진 <small id="hybinfo"></small></h2>
+    <div id="hybflow" class="hflow"></div>
+    <div class="hgrid"><div id="hybwave"></div><div id="hybwind"></div></div>
+    <div class="hgrid"><div id="hybnudge"></div><div id="hybnote"></div></div>
+  </section>
   <section class="card c8">
     <h2>정박지 현황 <small id="aisinfo"></small></h2>
     <div id="map"></div>
@@ -194,7 +207,7 @@ function render(){
   $('upd').innerHTML='판정 '+D.generated.slice(5,16).replace('T',' ')+' ('+age+'분 전 · '+(D.cadence_min||30)+'분 주기)'+(age>Math.max(20,(D.cadence_min||30)*3)?' <b class="bad">· 갱신 지연</b>':'');
   if(!$('case').options.length){for(const[k,v]of Object.entries(D.cases)){const o=document.createElement('option');o.value=k;o.textContent=v;$('case').appendChild(o)}
     const sv=localStorage.getItem('bs_case');if(sv&&D.cases[sv])$('case').value=sv}
-  renderNow();renderPlan();renderWarn();renderStrip();renderPStrip();renderChart();renderMap();renderObs();renderVal();renderSrc();renderSTS();renderVer();renderAlerts();
+  renderNow();renderPlan();renderWarn();renderStrip();renderPStrip();renderChart();renderMap();renderObs();renderVal();renderSrc();renderSTS();renderVer();renderAlerts();renderHybrid();
   $('foot').innerHTML='자료: 기상청 단기예보·초단기예보·기상특보(공공데이터포털), 기상청 API허브 해양관측(간절곶 파고부이·울산 해양기상부이·울산 등표), 국립해양조사원 조류예보, 울산항만공사 선박위치정보(AIS)·정박지 정보, Open-Meteo(ECMWF IFS·Météo-France MFWAM), 바탕지도 © OpenStreetMap 기여자. '+esc(D.version)+' · 5분 주기 자동 판정(GitHub Actions 연쇄 실행) · 처리시간 '+D.run_sec+'초';
 }
 function renderNow(){
@@ -251,7 +264,7 @@ function renderWarn(){
 }
 function tipShow(e,html){const t=$('tip');t.innerHTML=html;t.style.display='block';t.style.left=Math.min(innerWidth-330,e.clientX+12)+'px';t.style.top=(e.clientY+14)+'px'}
 function tipHide(){$('tip').style.display='none'}
-function rowTip(r,ck){const mo=(r.mo||{})[ck];return `<b>${r.t.replace('T',' ')}</b> <span class="pill p-${r.code[ck]}">${LBL[r.code[ck]]}</span><br>풍속 ${f1(r.ws)}m/s (${esc(r.wsrc)}) · 파고 ${f1(r.hs)}m (원값 ${f1(r.hs_raw)}, 기상청 ${f1(r.hs_kma)}, 파랑모델 ${f1(r.hs_rww3)}${r.hs_rww3c!=null?'→보정 '+f1(r.hs_rww3c):''})<br>주기 ${f1(r.tm)}s · 시정 ${r.vis==null?'—':Math.round(r.vis)+'m'} · 조류 ${r.cur==null?'—':Math.round(r.cur)+'cm/s'}${mo?'<br>변위 앞뒤 '+mo[0].toFixed(2)+' · 옆 '+mo[1].toFixed(2)+'m':''}${(r.why[ck]||[]).length?'<br>'+r.why[ck].map(esc).join('<br>'):''}`}
+function rowTip(r,ck){const mo=(r.mo||{})[ck];return `<b>${r.t.replace('T',' ')}</b> <span class="pill p-${r.code[ck]}">${LBL[r.code[ck]]}</span><br>풍속 ${f1(r.ws)}m/s (${esc(r.wsrc)}) · 파고 ${f1(r.hs)}m (원값 ${f1(r.hs_raw)}, 기상청 ${f1(r.hs_kma)}, 파랑모델 ${f1(r.hs_rww3)}${r.hs_rww3c!=null?'→보정 '+f1(r.hs_rww3c):''})<br>주기 ${f1(r.tm)}s · 시정 ${r.vis==null?'—':Math.round(r.vis)+'m'} · 조류 ${r.cur==null?'—':Math.round(r.cur)+'cm/s'}${r.p_hs!=null?'<br>하이브리드: P(파고>1.0m) '+Math.round(r.p_hs*100)+'% · 95% 구간 '+r.hs_pi[0].toFixed(2)+'~'+r.hs_pi[1].toFixed(2)+'m':''}${r.ws_hyb!=null?'<br>하이브리드 바람(등표 기준) '+r.ws_hyb.toFixed(1)+'m/s · P(>5m/s) '+Math.round((r.p_ws5||0)*100)+'%':''}${mo?'<br>변위 앞뒤 '+mo[0].toFixed(2)+' · 옆 '+mo[1].toFixed(2)+'m':''}${(r.why[ck]||[]).length?'<br>'+r.why[ck].map(esc).join('<br>'):''}`}
 function renderStrip(){
   const ck=caseKey();const s=$('strip');s.innerHTML='';
   D.rows.forEach(r=>{const e=document.createElement('span');e.style.background=C[r.code[ck]];if(r.t==D.now.row.t)e.className='now';
@@ -323,6 +336,32 @@ function renderSTS(){const T=D.sts||{};const sm=T.summary||{};let h='';
   const ev=(T.events||[]);h+='<table style="margin-top:8px"><tr><th>시작</th><th>선박</th><th>정박지</th><th>시간</th><th>최대 풍속</th><th>최대 파고</th></tr>'+(ev.length?ev.slice(0,8).map(e=>`<tr><td>${e.start.slice(5,16).replace('T',' ')}</td><td class="sm">${esc(e.a)} ↔ ${esc(e.b)}</td><td>${esc(e.anch)}</td><td>${e.open?'진행 중':(e.hours??'—')+'h'}</td><td>${e.ws_max??'—'}</td><td>${e.hs_max??'—'}</td></tr>`).join(''):'<tr><td colspan="6" class="mu">기록 누적 중 — 2026-12-09부터 5분마다 확인</td></tr>')+'</table>';
   h+=sm.n?`<div class="note">완료 ${sm.n}건: 작업 중 최대 풍속 90% 분위 ${sm.ws_p90}m/s, 최대 파고 90% 분위 ${sm.hs_p90}m, 소요 중앙값 ${sm.hours_med}h — 이 값이 쌓이면 「울산에서 실제로 작업한 한계」가 됩니다.</div>`:'<div class="note">사건이 쌓이면 실제 작업 한계(풍속·파고 분위수)를 자동으로 계산합니다. 가상 자료는 쓰지 않습니다.</div>';
   $('stsbox').innerHTML=h}
+function renderHybrid(){
+  const Hy=D.hybrid||{},S=Hy.state||{},R=Hy.report;const card=$('hybcard');
+  if(!R||!S.on){$('hybinfo').textContent='학습 자료 준비 중 — '+(S.msg||'');$('hybflow').innerHTML='';return}
+  $('hybinfo').textContent=`전진 검증 ${R.wave.weeks}주(매주 다시 학습) · 보고서 ${R.made.replace('T',' ')} · 운영 모델은 하루 한 번 최신 실측까지 재학습(${S.train_sec}초)`;
+  const nW=(R.wave.models||[]).length,nV=(R.wind.models||[]).length,nd=R.nudge||{};
+  const box=(l,t,d)=>`<div class="hb"><b>${l}</b><div class="t">${t}</div><div class="d">${d}</div></div>`,ar='<div class="ar">→</div>';
+  $('hybflow').innerHTML=[box('L1 다중 물리모델',`바람 ${nV} · 파고 ${nW}`,'ECMWF·GFS·ICON·JMA·Météo-France·UKMO / MFWAM·ECMWF WAM·GFS Wave·DWD GWAM'),
+    box('L2 모델별 보정','선행 0~5일 MOS','모델마다 실측 대비 a+b·x를 선행일별로'),
+    box('L3 학습 결합','스태킹·부스팅·분위·분류','검증 구간 안전비용으로 자동 선택, 기준선 대비 10% 이상일 때만'),
+    box('L4 실측 동화',`τ 파고 ${nd.wave?nd.wave.tau:'—'}h · 바람 ${nd.wind?nd.wind.tau:'—'}h`,`지금 오차 파고 ${S.nudge.wave.e0??'—'}m · 바람 ${S.nudge.wind.e0??'—'}m/s를 감쇠 반영`),
+    box('L5 확률·구간','등각 예측','시간마다 P(파고>1.0m)·95% 구간'),
+    box('운영 게이트','증거 있는 층만 켬','6주 전진 검증에서 점 3%·판정 5% 이상 좋아진 선행일만')].join(ar);
+  const tbl=(V,nm,unit)=>{const P=(R.plan||{})[V]||{};let h=`<div class="sm mu" style="margin-bottom:4px"><b style="color:var(--tx)">${nm}</b> · 기준 실측 ${V=='wave'?'간절곶 파고부이(22483)':'울산 등표(695851)'} · 판정 임계 ${R[V].thr}${unit} · 기준선 = 운영 2.x(${V=='wave'?'MFWAM×0.92':'ECMWF IFS'})</div><table><tr><th>선행</th><th>기준선 RMSE</th><th>하이브리드 RMSE</th><th>판정 비용(놓침/오경보)</th><th>Brier(기후)</th><th>운영 채택</th></tr>`;
+    for(const L of ['0','1','2','3','4','5']){const x=R[V].leads[L];if(!x)continue;const p=P[L]||{};
+      const dr=p.d_rmse,dc=p.d_cost;
+      h+=`<tr><td>${L}일</td><td>${x.op.rmse}</td><td>${x.point.rmse} <span class="${dr<0?'dn':dr>0?'up':''}">${dr>0?'+':''}${dr}%</span></td><td>${x.op.cost}(${x.op.miss}/${x.op.fa}) → ${x.decision.cost}(${x.decision.miss}/${x.decision.fa}) <span class="${dc<0?'dn':dc>0?'up':''}">${dc>0?'+':''}${dc}%</span></td><td>${x.brier??'—'} (${x.brier_clim??'—'})</td><td><span class="tag ${p.point=='hybrid'?'tag-h':'tag-o'}">점 ${p.point=='hybrid'?'하이브리드':'기준선'}</span> <span class="tag ${p.decision=='hybrid'?'tag-h':'tag-o'}">판정 ${p.decision=='hybrid'?'하이브리드':'기준선'}</span></td></tr>`}
+    return h+'</table>'};
+  $('hybwave').innerHTML=tbl('wave','유의파고','m');$('hybwind').innerHTML=tbl('wind','풍속','m/s');
+  let n='<div class="sm mu" style="margin-bottom:4px"><b style="color:var(--tx)">L4 실측 동화 효과</b> · 최신 실측 오차를 지수 감쇠로 앞 시간에 더했을 때 RMSE(100일 실측)</div><table><tr><th>앞 시간</th><th>파고 동화 전→후(m)</th><th>바람 동화 전→후(m/s)</th></tr>';
+  const cw=(nd.wave||{}).curve||[],cv=(nd.wind||{}).curve||[];
+  for(let i=0;i<cw.length;i++){const a=cw[i],b=cv[i]||{};const pc=(x,y)=>Math.round((y/x-1)*100);n+=`<tr><td>+${a.k}시간</td><td>${a.base} → ${a.nudged} <span class="dn">${pc(a.base,a.nudged)}%</span></td><td>${b.base??'—'} → ${b.nudged??'—'} ${b.base?`<span class="dn">${pc(b.base,b.nudged)}%</span>`:''}</td></tr>`}
+  $('hybnudge').innerHTML=n+'</table>';
+  $('hybnote').innerHTML=`<div class="note" style="margin-top:0">학습 자료는 모두 실제 값입니다 — 각 모델이 실제로 발표했던 과거 예보(선행 0~5일, Open-Meteo Previous Runs)와 기상청 실측 100일. 매주 그 전까지 자료로 다시 학습해 다음 한 주를 맞혀 보는 <b>전진 검증</b>으로 평가하고, 기준선보다 확실히 나아진 선행일·층만 운영에 켭니다(나머지는 기준선 유지).</div>
+  <div class="note">판정 비용 = 5×위험 놓침 + 오경보(시간). 바람 판정 임계는 학습 실측 지점(울산 등표)의 야간 접현 기준 5m/s입니다. 안전 쪽 규칙: 하이브리드 바람은 기상청 예보보다 <b>높을 때만</b> 판정에 반영하고, 파고는 실측 동화 값으로 바꿉니다.</div>
+  <div class="note">바람은 6개 모델 결합만으로 오차가 약 20% 줄었습니다. 파고는 기존 보정 MFWAM이 이미 강해 결합 이득이 작고, 이득이 확인된 선행일에만 하이브리드를 씁니다. 대신 실측 동화로 1시간 앞 파고 오차가 약 절반이 됩니다.</div>`;
+}
 function renderVer(){const V=D.verification||{};const w=V.ecmwf_wind||{};let h='<div class="sm mu">ECMWF 바람 예보 vs 울산 등표 실측(최근 30일)</div><table><tr><th>선행</th><th>시간수</th><th>편차</th><th>MAE</th><th>RMSE</th><th>8m/s 판정 일치</th></tr>';
   for(const[k,v]of Object.entries(w))h+=v.n>=6?`<tr><td>${k}</td><td>${v.n}</td><td>${v.bias>0?'+':''}${v.bias}</td><td>${v.mae}</td><td>${v.rmse}</td><td>${Math.round(v.agree*100)}%</td></tr>`:'';
   h+='</table><div class="sm mu" style="margin-top:8px">B-STATION 자체 판정 예보 vs 실측(실행마다 저장, 누적 중)</div><table><tr><th>선행시간</th><th>파고 n</th><th>파고 RMSE</th><th>1.0m 일치</th><th>위험 놓침</th><th>풍속 RMSE</th></tr>';

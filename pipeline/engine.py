@@ -77,6 +77,9 @@ def classify(h, case, started=False):
         hard.append(f'풍속 {ws:.1f}m/s > 8')
     if hs > HS_MAX:
         hard.append(f'파고 {hs:.1f}m > 1.0')
+    if h.get('hyb_wave') is not None and hs <= HS_MAX:
+        hw = h['hyb_wave']
+        hard.append('하이브리드 위험 판정: 파고 1.0m 초과 ' + (f"(판정값 {hw['v']:.2f}m)" if hw.get('v') is not None else f"(확률 {round(hw['p'] * 100)}%)"))
     mo = (h.get('mo') or {}).get(case)
     if mo and (mo[0] > motion.LIMIT_SURGE or mo[1] > motion.LIMIT_SWAY):
         hard.append(f'매니폴드 변위 초과(앞뒤 {mo[0]:.2f}m·옆 {mo[1]:.2f}m)')
@@ -85,6 +88,9 @@ def classify(h, case, started=False):
     hr = parse_t(h['t']).hour
     if not ((DAY0 <= hr < DAY1) or ws <= WS_NIGHT):
         soft.append(f'야간 접현은 5m/s 이하만(현재 {ws:.1f})')
+    if h.get('hyb_wind5') is not None and not (DAY0 <= hr < DAY1) and ws <= WS_NIGHT:
+        hv = h['hyb_wind5']
+        soft.append('하이브리드 위험 판정: 야간 풍속 5m/s 초과 ' + (f"(판정값 {hv['v']:.1f}m/s)" if hv.get('v') is not None else f"(확률 {round(hv['p'] * 100)}%)"))
     if h.get('vis') is not None and h['vis'] < VIS_MIN:
         soft.append(f"시정 {h['vis']:.0f}m < 500")
     if h.get('warn_unknown'):
