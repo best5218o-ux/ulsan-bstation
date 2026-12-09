@@ -329,7 +329,8 @@ function renderMap(){
   L.circleMarker([D.site.lat,D.site.lon],{radius:6,color:'#f0a33a',fillColor:'#f0a33a',fillOpacity:1}).bindTooltip('판정 기준점(바람 격자)').addTo(layers);
   $('aisinfo').textContent='AIS '+(D.ships||[]).length+'척 표시(6시간 이내 '+fresh+'척) · 흰 점 정지, 파란 점 항행, 회색 오래된 위치';
   const order=['E3','E1','E2','B1-1','B1-2','B2-1','B2-2','B3-1','B3-2','M1','M2','M3','M4','M5','M6','M7','W1','T1','T2','T3'];
-  $('occ').innerHTML='<table><tr><th>정박지</th><th>척수</th><th>선박</th></tr>'+order.filter(k=>occ[k]||['E3','E1','E2'].includes(k)).map(k=>`<tr><td>${k}${k=='E3'?' <span class="mu sm">벙커링</span>':''}</td><td>${(occ[k]||[]).length}</td><td class="sm">${(occ[k]||[]).slice(0,4).map(esc).join(', ')}${(occ[k]||[]).length>4?' 외':''}</td></tr>`).join('')+'</table>';
+  $('occ').innerHTML='<table><tr><th>정박지</th><th>척수</th><th>선박</th></tr>'+order.filter(k=>occ[k]||['E3','E1','E2'].includes(k)).map(k=>`<tr><td>${k}${k=='E3'?' <span class="mu sm">벙커링</span>':''}</td><td>${(occ[k]||[]).length}</td><td class="sm">${(occ[k]||[]).slice(0,4).map(n=>{const sh=(D.ships||[]).find(x=>x.nm==n&&x.dwell_h!=null);return esc(n)+(sh?` <span class="mu">(투묘 ${sh.dwell_h<48?sh.dwell_h+'h':Math.round(sh.dwell_h/24*10)/10+'일'})</span>`:'')}).join(', ')}${(occ[k]||[]).length>4?' 외':''}</td></tr>`).join('')+'</table>'+
+    (D.anchor_stays&&D.anchor_stays.n?`<div class="note">관제 기록(울산항만공사 선박운항정보)으로 모은 실제 정박 ${D.anchor_stays.n}건: 투묘→양묘 중앙값 ${D.anchor_stays.med}시간${D.anchor_stays.p90!=null?', 90% 분위 '+D.anchor_stays.p90+'시간':''}. 정박 중 선박 옆 숫자는 투묘 후 경과 시간입니다.</div>`:'');
 }
 function renderObs(){
   const O=D.obs||{};let h='<table><tr><th>지점</th><th>시각</th><th>파고</th><th>바람</th></tr>';

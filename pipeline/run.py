@@ -286,7 +286,7 @@ def main():
     jobs = {
         'vil': lambda: S.kma_vilage(dgk), 'ultra': lambda: S.kma_ultra(dgk), 'warn': lambda: S.kma_warning(dgk),
         'sea': lambda: S.kma_sea_obs(hub), 'cur': lambda: S.khoa_current(dgk, 3), 'ais': lambda: S.upa_ais(dgk),
-        'nvgt': lambda: S.upa_nvgt(dgk), 'om': lambda: S.openmeteo(7, 2), 'dt': lambda: S.khoa_dt(dgk), 'hf': lambda: S.khoa_hf(dgk),
+        'om': lambda: S.openmeteo(7, 2), 'dt': lambda: S.khoa_dt(dgk), 'hf': lambda: S.khoa_hf(dgk),
         'ens': lambda: S.ensemble(7), 'prev': lambda: S.previous_runs(30),
         'rww3': lambda: S.kma_rww3(hub, now), 'sfc': lambda: S.kma_sfc_ulsan(hub, now), 'grid': lambda: S.kma_grid_e3(hub, now),
         'mm': lambda: S.multi_models(7),
@@ -488,12 +488,48 @@ def main():
         tt = f'{t[:4]}-{t[4:6]}-{t[6:8]}T{t[8:10]}:{t[10:12]}' if len(t) >= 12 else ''
         am = age_min(tt, now) if tt else None
         if a or (am is not None and am <= 360 and 35.30 <= s['lat'] <= 35.60 and 129.30 <= s['lon'] <= 129.60):
-            ships.append(dict(nm=s['nm'], mmsi=s['mmsi'], lat=round(s['lat'], 5), lon=round(s['lon'], 5), sog=s['sog'], cog=s['cog'],
+            ships.append(dict(nm=s['nm'], mmsi=s['mmsi'], cs=s.get('cs'), lat=round(s['lat'], 5), lon=round(s['lon'], 5), sog=s['sog'], cog=s['cog'],
                               hdg=s['hdg'], drft=s['drft'], anch=a, age=round(am) if am is not None else None))
     occ = {}
     for s in ships:
         if s['anch'] and s['age'] is not None and s['age'] <= 360 and (s['sog'] or 0) < 1.0:
             occ.setdefault(s['anch'], []).append(s['nm'])
+    # ── 관제 기록(울산항만공사 선박운항정보): 정박 중 선박의 투묘 시각 → 실제 대기 시간, 끝난 정박은 기록으로 쌓는다 ──
+    anch_cs = [s['cs'] for s in sorted(ships, key=lambda s: (s['anch'] not in ('E3', 'E1', 'E2'), s['anch'] or 'Z'))
+               if s['anch'] and s.get('cs') and s['age'] is not None and s['age'] <= 360 and (s['sog'] or 0) < 1.0]
+    nv, st_nv = cached('nvgt', lambda: S.upa_nvgt(dgk, anch_cs), now)
+    st_nv['key'] = 'nvgt'; status.append(st_nv)
+    stays = jload(os.path.join(ARC, 'anchor_stays.json'), {})
+    def _p(t):
+        try:
+            return dt.datetime.strptime(t[:12], '%Y%m%d%H%M').replace(tzinfo=S.KST)
+        except Exception:  # noqa: BLE001
+            return None
+    for s in ships:
+        recs = (nv or {}).get(s.get('cs') or '') or []
+        if not recs:
+            continue
+        recs = sorted(recs, key=lambda r: (r['t'] or '', r['n'] or ''))
+        last_drop = None
+        for r in recs:
+            if r['ev'] == '투묘' or (r['ev'] == '입항' and '정박지' in (r['fac'] or '')):   # 정박지 입항 = 투묘로 기록되는 경우가 많다
+                last_drop = r
+            elif r['ev'] in ('양묘', '접안', '출항') and last_drop and r['vyg'] == last_drop['vyg']:
+                a0, a1 = _p(last_drop['t']), _p(r['t'])
+                if a0 and a1 and a1 > a0:
+                    stays[f"{s['cs']}|{r['vyg']}|{last_drop['t']}"] = dict(cs=s['cs'], nm=r['nm'] or s['nm'], fac=last_drop['fac'],
+                                                                         t0=a0.isoformat(timespec='minutes'), h=round((a1 - a0).total_seconds() / 3600, 1))
+                last_drop = None
+        if last_drop and _p(last_drop['t']):
+            s['anchored_since'] = _p(last_drop['t']).isoformat(timespec='minutes')
+            s['dwell_h'] = round((now - _p(last_drop['t'])).total_seconds() / 3600, 1); s['vts_fac'] = last_drop['fac']
+    jsave(os.path.join(ARC, 'anchor_stays.json'), stays)
+    hs_ = sorted(v['h'] for v in stays.values())
+    stay_sum = dict(n=len(hs_), med=hs_[len(hs_) // 2] if hs_ else None, p90=hs_[int(len(hs_) * 0.9)] if len(hs_) >= 10 else None,
+                    by_fac={}) if hs_ else dict(n=0)
+    for v in stays.values():
+        stay_sum.setdefault('by_fac', {}).setdefault(v['fac'], []).append(v['h'])
+    stay_sum['by_fac'] = {k: dict(n=len(v), med=sorted(v)[len(v) // 2]) for k, v in (stay_sum.get('by_fac') or {}).items()}
     real_heading = []
     if cur_row.get('hs') is not None and cur_row.get('tm') and cur_row.get('wdir') is not None:
         for s in ships:
@@ -580,7 +616,7 @@ def main():
         now=dict(row=cur_row, verdict=verdict, real_heading=real_heading), rows=rows, validation=val, verification=verification,
         currents={k: dict(name=v['name'], lat=v['lat'], lon=v['lon']) for k, v in cur.items()}, hf=res.get('hf'),
         rww3=rww3 or None, hybrid=dict(state=hyb, report=_report_lite(HY_REPORT_CACHE())), sfc=(res.get('sfc') or [])[-6:], grid=(res.get('grid') or [])[-6:],
-        ships=ships, occupancy=occ, sts=dict(now=pairs_now, events=events[:50], summary=ST.summary(events)),
+        ships=ships, occupancy=occ, anchor_stays=stay_sum, sts=dict(now=pairs_now, events=events[:50], summary=ST.summary(events)),
         ens=ens_out, sim=sim_block(rows, base, ensd, now), alerts=al[:20], push_sent=sent, anchors=ANCH, vil_base=(res.get('vil') or {}).get('base'))
     jsave(os.path.join(OUT, 'live.json'), live)
 

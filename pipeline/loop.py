@@ -59,7 +59,7 @@ def commit_archive():
     raise RuntimeError('아카이브 푸시 실패')
 
 
-UNION = ('ops/data/archive/obs_hourly.json', 'ops/data/archive/model_hourly.json')
+UNION = ('ops/data/archive/obs_hourly.json', 'ops/data/archive/model_hourly.json', 'ops/data/archive/anchor_stays.json')
 
 
 MANAGED_EXTRA = ('ops/data/train/hybrid_report.json', 'ops/data/train/obs_train.json')

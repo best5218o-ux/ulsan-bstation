@@ -234,15 +234,44 @@ def upa_ais(dgk):
         return None, _st(src, False, 0, str(e))
 
 
-def upa_nvgt(dgk):
-    src = '울산항만공사 선박운항정보'
+def upa_nvgt(dgk, callsigns=(), year=None, workers=6):
+    """울산항만공사 관제기반 선박운항정보(15156628) — 호출부호·연도가 필수 입력(척별 조회).
+    정박지에 있는 배들의 올해 관제 기록(입항·투묘·양묘·접안·출항, 정박지 이름·시각)을 받는다."""
+    src = '울산항만공사 선박운항정보(관제 기록)'
+    callsigns = [c for c in dict.fromkeys(callsigns) if c][:24]
+    if not callsigns:
+        return {}, _st(src, True, 0, '조회 대상(정박지 정지 선박) 없음')
+    year = year or now_kst().year
+    url = 'https://apis.data.go.kr/B551938/VslNvgtInfoService/getVtsBaseVslNvgtInfo'
+
+    def one(cs):
+        out = []
+        for yr in (year, year - 1) if now_kst().month == 1 else (year,):
+            try:
+                j = json.loads(_get(url, dict(numOfRows=200, pageNo=1, resultType='json', callsgn=cs, ptentVtsYr=yr), dgk, retries=1, timeout=20))
+            except Exception:  # noqa: BLE001
+                continue
+            body = (j.get('response') or {}).get('body') or {}
+            it = (body.get('items') or {}).get('item') or []
+            it = it if isinstance(it, list) else [it]
+            # 쪽이 넘치면 마지막 쪽(최근 항차)만 더 받는다
+            tot = int(body.get('totalCount') or 0)
+            if tot > 200:
+                try:
+                    jj = json.loads(_get(url, dict(numOfRows=200, pageNo=(tot - 1) // 200 + 1, resultType='json', callsgn=cs, ptentVtsYr=yr), dgk, retries=1, timeout=20))
+                    i2 = (((jj.get('response') or {}).get('body') or {}).get('items') or {}).get('item') or []
+                    it += i2 if isinstance(i2, list) else [i2]
+                except Exception:  # noqa: BLE001
+                    pass
+            out += [dict(vyg=r.get('vyg'), n=r.get('comCnt'), ev=r.get('ioprtVtsNm'), fac=r.get('fcltKornNm'), t=r.get('jobDt'),
+                         ta=r.get('ptentDt'), td=r.get('dfptDt'), nm=r.get('vslKornNm') or r.get('vslEngNm')) for r in it]
+        return cs, out
     try:
-        txt = _get('https://apis.data.go.kr/B551938/VslNvgtInfoService/getVtsBaseVslNvgtInfo', dict(numOfRows=500, pageNo=1, resultType='json'), dgk, retries=2)
-        j = json.loads(txt)
-        if 'OpenAPI_ServiceResponse' in j:
-            raise RuntimeError('제공기관 응답 오류 ' + j['OpenAPI_ServiceResponse']['cmmMsgHeader'].get('returnReasonCode', ''))
-        items = j['response']['body']['items']['item']
-        return items, _st(src, True, len(items))
+        import concurrent.futures as cf
+        with cf.ThreadPoolExecutor(workers) as ex:
+            res = dict(ex.map(one, callsigns))
+        n_ok = sum(1 for v in res.values() if v)
+        return res, _st(src, True, n_ok, f'정박 선박 {len(callsigns)}척 중 {n_ok}척 관제 기록')
     except Exception as e:  # noqa: BLE001
         return None, _st(src, False, 0, str(e))
 
