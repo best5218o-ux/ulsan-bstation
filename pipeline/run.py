@@ -133,6 +133,17 @@ def main():
     # ── 아카이브: 실측·모델 시간 자료 ─────────────────────────
     obs_db = jload(os.path.join(ARC, 'obs_hourly.json'), {})
     mod_db = jload(os.path.join(ARC, 'model_hourly.json'), {})
+    # 파랑모델 보정 짝이 모자라면(새 환경·기록 병합으로 빠진 경우) 기상청 과거 발표분으로 다시 채운다 — 6시간에 한 번까지
+    n_rw = sum(1 for v in mod_db.values() if 'rww3' in v)
+    flag = os.path.join(CACHE, 'rww3_backfill.json')
+    if n_rw < 100 and (now.timestamp() - jload(flag, {}).get('ts', 0)) > 6 * 3600:
+        try:
+            import backfill_rww3
+            backfill_rww3.main(30)
+            mod_db = jload(os.path.join(ARC, 'model_hourly.json'), {})
+        except Exception as e:  # noqa: BLE001
+            print('rww3 backfill 실패:', e)
+        jsave(flag, dict(ts=now.timestamp()))
     sea = res.get('sea') or {}
     for sid, v in sea.items():
         obs_db.setdefault(v['t'][:13] + ':00', {})[sid] = {f: v[f] for f in ('t', 'hs', 'ws', 'wd', 'gust') if v.get(f) is not None}

@@ -11,7 +11,7 @@ P = os.path.join(ROOT, 'ops', 'data', 'archive', 'model_hourly.json')
 def main(days=30):
     hub = S._key('KMA_APIHUB_KEY', '/home/claude/.kmak')
     url = 'https://apihub.kma.go.kr/api/typ06/url/marine_small_zone.php'
-    utc = dt.datetime.utcnow().replace(minute=0, second=0, microsecond=0)
+    utc = dt.datetime.now(dt.timezone.utc).replace(minute=0, second=0, microsecond=0, tzinfo=None)
     base = utc.replace(hour=0 if utc.hour < 12 else 12)
     jobs = [(base - dt.timedelta(hours=12 * i), l) for i in range(1, days * 2 + 1) for l in (3, 6, 9, 12)]
 
