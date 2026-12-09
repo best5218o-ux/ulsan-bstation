@@ -63,17 +63,23 @@ def stays_of(recs):
 
 
 def classify(names, rec):
+    # 소형선의 숫자 호출부호는 여러 척이 같이 쓴다 → 호출부호+선명으로 배를 나눈다(심사 지적 반영)
     by = collections.defaultdict(list)
     for k, v in rec.items():
-        by[k.split('|')[0]] += v
+        cs0 = k.split('|')[0]
+        for r in v:
+            nm0 = (r.get('nm') or '').strip().upper()
+            by[nm0 if any('가' <= ch <= '힣' for ch in nm0) else f"{cs0}#{nm0}"].append(r)   # 한글 선명은 선명으로 합침
     sup = {}
     for cs, v in by.items():
         st = stays_of(v)
         e_short = [s for s in st if s['fac'] in E_ANCH and s['h'] <= 24]
         oil = sum(1 for r in v if r['ev'] in ('접안', '입항', '이선', '이안') and any(o in (r['fac'] or '') for o in OIL))
-        domestic = cs.isdigit() or cs[:2] in ('D7', 'D8', 'D9', 'DS', 'DT', '6K', '6L', '6M', '6N', 'HL')   # 국내 선적(급유선) — 외국 원양 유조선 제외
+        cs_only = cs.split('#')[0]
+        hangul = any('가' <= ch <= '힣' for ch in cs)
+        domestic = hangul and '#' not in cs   # 국내 급유선 = 한글 선명 or cs_only[:2] in ('D7', 'D8', 'D9', 'DS', 'DT', '6K', '6L', '6M', '6N', 'HL')   # 국내 선적(급유선) — 외국 원양 유조선 제외
         if domestic and len(e_short) >= 3 and oil >= 3:
-            sup[cs] = dict(nm=names.get(cs) or (v[0]['nm'] if v else cs), e_stays=len(e_short), oil=oil, stays=e_short)
+            sup[cs] = dict(nm=cs.split('#')[-1], e_stays=len(e_short), oil=oil, stays=e_short)
     return sup
 
 
@@ -125,8 +131,15 @@ def main():
                            start_ws=start[1], start_hs=start[3], night=not (DAY0 <= start[0].hour < DAY1),
                            ok_bstation=j['bstation'], ok_japan=j['japan'], ws_max=ws_max, hs_max=hs_max, h_over8=over8, h_overhs=overhs,
                            off_start=off[min(1, len(off) - 1)] if off else None, off_max=max(off) if off else None))
+    seen, uniq = set(), []
+    for e in sorted(ev, key=lambda e: e['t0']):
+        key = (e['fac'], e['t0'][:13], e['h'])
+        if key in seen:
+            continue
+        seen.add(key); uniq.append(e)
+    ev = uniq
     n = len(ev)
-    summ = dict(n=n, period=[t_lo, t_hi], suppliers=len(sup),
+    summ = dict(n=n, period=[t_lo, t_hi], suppliers=len(sup), ships_in_events=len({e['cs'] for e in ev}), le12=sum(1 for e in ev if e['h'] <= 12), off_max_gt_le8h={str(l): sum(1 for e in ev if e['h'] <= 8 and e['off_max'] is not None and e['off_max'] > l) for l in (5, 8, 10)},
                 start_ok_bstation=sum(e['ok_bstation'] for e in ev), start_ok_japan=sum(e['ok_japan'] for e in ev),
                 start_ws_gt5=sum(1 for e in ev if e['start_ws'] is not None and e['start_ws'] > 5),
                 start_ws_gt8=sum(1 for e in ev if e['start_ws'] is not None and e['start_ws'] > 8),
