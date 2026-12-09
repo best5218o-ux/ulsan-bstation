@@ -497,6 +497,19 @@ def main():
     verdict = {c: dict(zip(('code', 'why'), E.classify(cur_row, c))) for c in E.CASE_KEYS}
     verdict_p2 = {c: dict(zip(('code', 'why'), E.classify(cur_row, c, phase=2))) for c in E.CASE_KEYS}   # 2단계 가설(검증 선종) 참고용
 
+    # ── 호출부호 누적(벙커링 배정 연구: 선석 점유 전수화용 — 호출부호별 운항정보 조회 대상 목록) ──
+    try:
+        cpath = os.path.join(ARC, 'callsigns_seen.json')
+        seen = json.load(open(cpath)) if os.path.exists(cpath) else {}
+        day = now.strftime('%Y-%m-%d') if hasattr(now, 'strftime') else str(now)[:10]
+        for s in (res.get('ais') or []):
+            c = (s.get('cs') or '').strip()
+            if c and c not in seen:
+                seen[c] = dict(nm=s.get('nm'), first=day)
+        json.dump(seen, open(cpath, 'w'), ensure_ascii=False, sort_keys=True)
+    except Exception:  # noqa: BLE001
+        pass
+
     # ── 정박지 점유·실제 선수방향 동요(AIS) ─────────────────────
     ships = []
     for s in (res.get('ais') or []):
