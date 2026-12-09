@@ -13,26 +13,35 @@ import statistics as stat
 
 import motion
 
-# 일본 국토교통성 「Ship to Ship 方式 LNG 移送 오퍼레이션 가이드라인」 제3회 개정(2025.3) p.16 §1.9 묘박 중 조건
+# 일본 국토교통성 「Ship to Ship 方式 LNG 移送 오퍼레이션 가이드라인」 제3회 개정(2025.3) 인쇄 15쪽 §1.9 묘박 중 조건
 #   이송 한계 = ① 풍속 5m/s·파고 1.0m 이하  또는  ② 두 선박 계류 중 상대동요량이 허용 범위 안(허용치는 사업자가 호스 사양으로 정함,
 #               Surge ±1.0m·Sway +0.75m는 참고치).  ①②는 택일(いずれか).
 #   접현 = 풍속 5m/s 이하(주야)·파고 1.0m 미만·시정 500m, §1.10 숙련 판정 후에는 주간에 한해 8m/s 이하.
-#   이현 = 풍속 12m/s·파고 1.0m 이하 — ②로 이송을 잇는 동안에도 이 안에 있어야 한다(보수 해석).
+#   이현 = 풍속 12m/s·파고 1.0m 이하.
+#   ②의 풍속·파고 상한 = 錨地接舷条件(위원회 資料3-1, 令和7.3.7: 「風速及び波高の上限を錨地接舷条件まで引き上げる」)
+#       → 주간 숙련 8m/s, 그 외 5m/s, 파고 1.0m. (v13·v14의 12m/s 해석은 폐기)
 #   실측 상대동요가 호스 허용치를 넘으면 ①이 충족돼도 중지 권고(호스는 물리 한계).
 # B-STATION 규칙(운영자가 환경변수로 정함)
 #   BSTATION_RULE = jp12(기본, ① 또는 ②) | jp1(①만)
 #   BSTATION_SKILLED = 1 이면 숙련 주간 8m/s 접현 적용
 #   BSTATION_LIM_SURGE / BSTATION_LIM_SWAY = 사업자 허용치(m)
-#   ②는 실측 상대동요(h['mo_meas'])가 있으면 그것으로, 없으면 모델 추정으로 계산하되 모델만으로는 신규 접현을 열지 않는다.
+#   BSTATION_LIMITS = "사업자:1.0/0.75,선사SMS:0.8/0.6" 처럼 여러 주체의 허용치(앞뒤/옆) — 가장 작은 값으로 판정
+#   ②는 실측 상대동요(h['mo_meas'])로만 판정한다. 자체 모델(motion.py)은 資料2 기준 사례(PCTC 6m/s·1.0m, 1.54m)를
+#   0.025m로 계산해 검증에 실패했다 — 판정·경고에 쓰지 않고 「미검증 참고」로만 표시.
 import os as _os
 RULE = _os.environ.get('BSTATION_RULE', 'jp12')
 SKILLED = _os.environ.get('BSTATION_SKILLED', '0') == '1'
 LIM_SURGE = float(_os.environ.get('BSTATION_LIM_SURGE', motion.LIMIT_SURGE))
 LIM_SWAY = float(_os.environ.get('BSTATION_LIM_SWAY', motion.LIMIT_SWAY))
+LIMITS = {'사업자': (LIM_SURGE, LIM_SWAY)}
+for _it in filter(None, _os.environ.get('BSTATION_LIMITS', '').split(',')):
+    _n, _v = _it.split(':'); _a, _b = _v.split('/'); LIMITS[_n.strip()] = (float(_a), float(_b))
+LIM_SURGE = min(v[0] for v in LIMITS.values()); LIM_SWAY = min(v[1] for v in LIMITS.values())
 WS_CONTACT, WS_CONTACT_SKILLED, WS_1 = 5.0, 8.0, 5.0
 ROPE_THIN = _os.environ.get('BSTATION_ROPE_THIN', '0') == '1'   # ※2 계류삭 48mm 미만·8본 이상이면 ① 파고 0.5m
 HS_1 = 0.5 if ROPE_THIN else 1.0
-WS_UNBERTH, HS_UNBERTH = 12.0, 1.0   # 이현 조건(같은 표): ②로 잇는 동안에도 언제든 떨어질 수 있어야 한다
+WS_UNBERTH, HS_UNBERTH = 12.0, 1.0   # 이현 조건(같은 표)
+C2_MAX = _os.environ.get('BSTATION_C2_MAX', 'contact')   # contact = 資料3-1(접현 조건까지) | unberth = 옛 해석(참고용)
 STORM_WS, STORM_HS = 14.0, 3.0      # 풍랑주의보 해상 기준(풍속 14m/s·유의파고 3m) — 특보 자료가 늦어도 이 이상은 금지
 PHASE = 2 if SKILLED else 1          # 화면 표시용(1=기본, 2=숙련 주간 8m/s)
 HS_MAX, VIS_MIN = 1.0, 500.0
@@ -116,8 +125,10 @@ def classify(h, case, started=False, phase=None, rule=None, skilled=None):
     hw = h.get('hyb_wave')
     c1 = ws <= WS_1 and hs <= HS_1 and hw is None
     c2_meas = _within(meas)
-    c2_model = meas is None and _within(model)      # 표시만 — 판정은 실측으로만(두 시뮬레이션이 크게 다름)
-    unb = ws <= WS_UNBERTH and hs <= HS_UNBERTH
+    hr = parse_t(h['t']).hour
+    day = DAY0 <= hr < DAY1
+    ws_contact = WS_CONTACT_SKILLED if (skilled and day) else WS_CONTACT
+    unb = (ws <= WS_UNBERTH and hs <= HS_UNBERTH) if C2_MAX == 'unberth' else (ws <= ws_contact and hs <= HS_MAX)
     c2 = (rule == 'jp12') and c2_meas and unb
     if meas is not None and not _within(meas):
         hard.append(f'실측 상대동요 호스 허용치 초과(앞뒤 {meas[0]:.2f}m·옆 {meas[1]:.2f}m) — 중지 권고')
@@ -131,22 +142,20 @@ def classify(h, case, started=False, phase=None, rule=None, skilled=None):
             why.append('하이브리드 위험 판정: 파고 1.0m 초과 ' + (f"(판정값 {hw['v']:.2f}m)" if hw.get('v') is not None else f"(확률 {round(hw['p'] * 100)}%)"))
         mo = meas or model
         if rule == 'jp12' and not unb:
-            why.append(f'② 불가: 이현 조건(12m/s·1.0m) 밖')
+            why.append(f'② 불가: 상한(접현 조건 {ws_contact:g}m/s·파고 1.0m, 資料3-1) 밖' if C2_MAX != 'unberth' else '② 불가: 이현 조건(12m/s·1.0m) 밖')
         elif rule == 'jp12':
-            why.append('② 실측 없음 — 판정 불가' + ('' if model is None else f"(모델 추정 앞뒤 {model[0]:.2f}m·옆 {model[1]:.2f}m, 참고)") if meas is None else f"② 실측 상대동요 초과(앞뒤 {meas[0]:.2f}m·옆 {meas[1]:.2f}m, 허용 {LIM_SURGE:g}·{LIM_SWAY:g})")
+            why.append('② 실측 없음 — 판정 불가' + ('' if model is None else f"(자체 모델 {model[0]:.2f}m·{model[1]:.2f}m — 미검증 참고)") if meas is None else f"② 실측 상대동요 초과(앞뒤 {meas[0]:.2f}m·옆 {meas[1]:.2f}m, 허용 {LIM_SURGE:g}·{LIM_SWAY:g})")
         hard.append(('이송 한계 ①② 모두 미충족: ' if rule == 'jp12' else '이송 한계 ① 미충족: ') + ' / '.join(why))
     if hard:
         return 'NOGO', hard
-    hr = parse_t(h['t']).hour
-    day = DAY0 <= hr < DAY1
-    ws_contact = WS_CONTACT_SKILLED if (skilled and day) else WS_CONTACT
     if hs >= HS_MAX:
         soft.append(f'신규 접현은 파고 1.0m 미만만(현재 {hs:.2f}m)')
     if ws > ws_contact:
         soft.append(f'신규 접현은 {ws_contact:g}m/s 이하만(현재 {ws:.1f}' + (', 숙련 주간 8m/s 적용' if skilled and day else '') + ')')
-    if c1 and (model is not None or meas is not None) and not _within(meas or model):
-        mo = meas or model
-        soft.append(f"① 충족이나 {'실측' if meas else '추정'} 상대동요 허용치 초과(앞뒤 {mo[0]:.2f}m·옆 {mo[1]:.2f}m) — 계류·호스 점검 후 접현")
+    if c2 and not c1:
+        soft.append('② 운용 중(실측 상대동요 기반) — 실측이 끊기면 이송 중지')
+    if meas is not None and _within(meas) and (meas[0] > 0.7 * LIM_SURGE or meas[1] > 0.7 * LIM_SWAY):
+        soft.append(f"실측 상대동요 허용치의 70% 초과(앞뒤 {meas[0]:.2f}m·옆 {meas[1]:.2f}m) — 중지 준비")
     if h.get('hyb_wind5') is not None and ws <= 5.0 and not (skilled and day):
         hv = h['hyb_wind5']
         soft.append('하이브리드 위험 판정: 풍속 5m/s 초과 ' + (f"(판정값 {hv['v']:.1f}m/s)" if hv.get('v') is not None else f"(확률 {round(hv['p'] * 100)}%)"))

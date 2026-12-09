@@ -1,0 +1,184 @@
+{
+ "rule": "② 상한=錨地接舷条件(주간 숙련 8m/s, 그 외 5m/s)·파고 1.0m — 資料3-1",
+ "ann": 1.1196,
+ "기본": {
+  "A": {
+   "hours": 3735,
+   "days12": 152,
+   "wait": 29.8,
+   "wait_a": 44.3
+  },
+  "B": {
+   "hours": 4751,
+   "days12": 211,
+   "wait": 18.7,
+   "wait_a": 36.1
+  },
+  "B8": {
+   "hours": 5339,
+   "days12": 239,
+   "wait": 16.7,
+   "wait_a": 32.0
+  },
+  "A_thin": 1702,
+  "band_day": 1029,
+  "band_all": 1793,
+  "sess_days": {
+   "band6": 55,
+   "lo3": 70,
+   "hi3": 58
+  },
+  "samp": {
+   "0": {
+    "p_any": 0.089,
+    "mean_wins": 0.089,
+    "n_starts": 3724
+   },
+   "6": {
+    "p_any": 0.253,
+    "mean_wins": 0.322,
+    "n_starts": 3718
+   },
+   "12": {
+    "p_any": 0.38,
+    "mean_wins": 0.529,
+    "n_starts": 3712
+   }
+  }
+ },
+ "바람+0.83": {
+  "A": {
+   "hours": 2931,
+   "days12": 117,
+   "wait": 40.2,
+   "wait_a": 55.1
+  },
+  "B": {
+   "hours": 4121,
+   "days12": 174,
+   "wait": 22.7,
+   "wait_a": 41.6
+  },
+  "B8": {
+   "hours": 4888,
+   "days12": 218,
+   "wait": 18.9,
+   "wait_a": 37.5
+  },
+  "A_thin": 1410,
+  "band_day": 1210,
+  "band_all": 2303,
+  "sess_days": {
+   "band6": 65,
+   "lo3": 76,
+   "hi3": 66
+  },
+  "samp": {
+   "0": {
+    "p_any": 0.098,
+    "mean_wins": 0.098,
+    "n_starts": 2922
+   },
+   "6": {
+    "p_any": 0.28,
+    "mean_wins": 0.368,
+    "n_starts": 2916
+   },
+   "12": {
+    "p_any": 0.421,
+    "mean_wins": 0.612,
+    "n_starts": 2912
+   }
+  }
+ },
+ "바람+1.5": {
+  "A": {
+   "hours": 2287,
+   "days12": 82,
+   "wait": 63.5,
+   "wait_a": 79.8
+  },
+  "B": {
+   "hours": 3562,
+   "days12": 149,
+   "wait": 28.6,
+   "wait_a": 47.0
+  },
+  "B8": {
+   "hours": 4363,
+   "days12": 197,
+   "wait": 22.8,
+   "wait_a": 44.7
+  },
+  "A_thin": 1145,
+  "band_day": 1291,
+  "band_all": 2587,
+  "sess_days": {
+   "band6": 66,
+   "lo3": 89,
+   "hi3": 70
+  },
+  "samp": {
+   "0": {
+    "p_any": 0.122,
+    "mean_wins": 0.122,
+    "n_starts": 2278
+   },
+   "6": {
+    "p_any": 0.341,
+    "mean_wins": 0.431,
+    "n_starts": 2272
+   },
+   "12": {
+    "p_any": 0.51,
+    "mean_wins": 0.703,
+    "n_starts": 2269
+   }
+  }
+ },
+ "바람+2.1": {
+  "A": {
+   "hours": 1639,
+   "days12": 33,
+   "wait": 85.7,
+   "wait_a": 179.7
+  },
+  "B": {
+   "hours": 2979,
+   "days12": 119,
+   "wait": 35.1,
+   "wait_a": 51.9
+  },
+  "B8": {
+   "hours": 3805,
+   "days12": 167,
+   "wait": 27.8,
+   "wait_a": 49.5
+  },
+  "A_thin": 841,
+  "band_day": 1357,
+  "band_all": 2833,
+  "sess_days": {
+   "band6": 66,
+   "lo3": 85,
+   "hi3": 72
+  },
+  "samp": {
+   "0": {
+    "p_any": 0.175,
+    "mean_wins": 0.175,
+    "n_starts": 1638
+   },
+   "6": {
+    "p_any": 0.457,
+    "mean_wins": 0.58,
+    "n_starts": 1632
+   },
+   "12": {
+    "p_any": 0.635,
+    "mean_wins": 0.906,
+    "n_starts": 1629
+   }
+  }
+ }
+}

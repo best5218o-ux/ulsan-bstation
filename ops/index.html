@@ -140,7 +140,7 @@ footer{max-width:1320px;margin:0 auto;padding:4px 14px 30px;color:var(--mu);font
       <label>① 풍속 <b id="v_wsn">5.0</b>m/s<input id="s_wsn" type="range" min="3" max="8" step="0.5" value="5"></label>
       <label>① 파고 <b id="v_hs">1.0</b>m<input id="s_hs" type="range" min="0.5" max="1.6" step="0.05" value="1.0"></label>
       <label>② 동요 허용치 배율 <b id="v_mo">1.00</b><input id="s_mo" type="range" min="0.6" max="1.4" step="0.05" value="1"></label>
-      <label><input id="s_meas" type="checkbox"> ② 실측 있음(키트 설치 후)</label>
+      <label><input id="s_meas" type="checkbox"> ② 실측으로 확인됐다고 가정(접현 조건까지, 資料3-1)</label>
       <label>예보 스트레스: 풍속 <b id="v_dw">+0.0</b>m/s<input id="s_dw" type="range" min="-3" max="3" step="0.5" value="0"></label>
       <label>파고 <b id="v_dh">×1.00</b><input id="s_dh" type="range" min="0.7" max="1.5" step="0.05" value="1"></label>
       <button id="s_run">시뮬레이션 실행</button>
@@ -189,7 +189,7 @@ footer{max-width:1320px;margin:0 auto;padding:4px 14px 30px;color:var(--mu);font
       <tr><td>접현 개시</td><td>주간(06~18시) 풍속 8m/s 이하, 또는 언제나 5m/s 이하 · 시정 500m 이상</td><td>일본 국토교통성 LNG 벙커링 검토위원회 자료3-1 p.3</td></tr>
       <tr><td>작업 지속</td><td>풍속 8m/s 이하 · 유의파고 1.0m 이하</td><td>같은 자료</td></tr>
       <tr><td>기상특보</td><td>동해남부앞바다(울산앞바다 포함) 강풍·풍랑 주의보·경보 발효 시 금지 · 예비특보 시간대는 신규 접현 제한</td><td>기상청 기상특보 조회서비스 · 울산항 항만시설 운영세칙 별표1</td></tr>
-      <tr><td>2체 동요</td><td>매니폴드 상대변위 앞뒤 1.0m · 옆 0.75m 이하</td><td>Capytaine 3.1 경계요소법 2체 계류 모델(시제품 ⑨와 같은 계산, 연간 결과 재현 오차 0cm)</td></tr>
+      <tr><td>2체 동요</td><td>매니폴드 상대변위 앞뒤 1.0m · 옆 0.75m 이하(여러 주체 허용치 중 가장 작은 값)</td><td>벙커선 키트 실측으로만 판정. 자체 경계요소법 모델은 일본 資料2 기준 사례(자동차운반선 6m/s·1.0m, 1.54m)를 0.025m로 계산해 검증 실패 — 판정에 쓰지 않음</td></tr>
       <tr><td>파고 보정</td><td>MFWAM 파고 × 보정계수. 계수는 최근 14일 간절곶 실측과 비교해 「위험 놓침 1시간 = 오경보 5시간」 비용이 가장 작은 값(0.60~1.60)</td><td>기상청 API허브 해양관측 · Open-Meteo Marine</td></tr>
       <tr><td>자료 누락</td><td>기상특보 자료를 받지 못하면 24시간 동안 신규 접현 보류 · 실측 90분 이상 끊기면 예보로 판정하고 표시</td><td>운영 안전 규칙(B-STATION)</td></tr>
       <tr><td>완료 확률</td><td>ECMWF 앙상블 51개 구성원마다 같은 규칙으로 판정해, 소요시간 내내 작업 가능한 구성원 비율</td><td>Open-Meteo Ensemble(ECMWF IFS ENS) · 파랑은 간절곶 30일 실측 잔차 분포 혼합(ECMWF 파랑 앙상블 값 미제공)</td></tr>
@@ -287,7 +287,7 @@ function renderWarn(){
 }
 function tipShow(e,html){const t=$('tip');t.innerHTML=html;t.style.display='block';t.style.left=Math.min(innerWidth-330,e.clientX+12)+'px';t.style.top=(e.clientY+14)+'px'}
 function tipHide(){$('tip').style.display='none'}
-function rowTip(r,ck){const mo=(r.mo||{})[ck];return `<b>${r.t.replace('T',' ')}</b> <span class="pill p-${r.code[ck]}">${LBL[r.code[ck]]}</span><br>풍속 ${f1(r.ws)}m/s (${esc(r.wsrc)}) · 파고 ${f1(r.hs)}m (원값 ${f1(r.hs_raw)}, 기상청 ${f1(r.hs_kma)}, 파랑모델 ${f1(r.hs_rww3)}${r.hs_rww3c!=null?'→보정 '+f1(r.hs_rww3c):''})<br>주기 ${f1(r.tm)}s · 시정 ${r.vis==null?'—':Math.round(r.vis)+'m'} · 조류 ${r.cur==null?'—':Math.round(r.cur)+'cm/s'}${r.p_hs!=null?'<br>하이브리드: P(파고>1.0m) '+Math.round(r.p_hs*100)+'% · 95% 구간 '+r.hs_pi[0].toFixed(2)+'~'+r.hs_pi[1].toFixed(2)+'m':''}${r.ws_hyb!=null?'<br>하이브리드 바람(항내 조위관측소 기준·그림자 모드) '+r.ws_hyb.toFixed(1)+'m/s · P(>5m/s) '+Math.round((r.p_ws5||0)*100)+'%':''}${mo?'<br>변위 앞뒤 '+mo[0].toFixed(2)+' · 옆 '+mo[1].toFixed(2)+'m':''}${(r.why[ck]||[]).length?'<br>'+r.why[ck].map(esc).join('<br>'):''}`}
+function rowTip(r,ck){const mo=(r.mo||{})[ck];return `<b>${r.t.replace('T',' ')}</b> <span class="pill p-${r.code[ck]}">${LBL[r.code[ck]]}</span><br>풍속 ${f1(r.ws)}m/s (${esc(r.wsrc)}) · 파고 ${f1(r.hs)}m (원값 ${f1(r.hs_raw)}, 기상청 ${f1(r.hs_kma)}, 파랑모델 ${f1(r.hs_rww3)}${r.hs_rww3c!=null?'→보정 '+f1(r.hs_rww3c):''})<br>주기 ${f1(r.tm)}s · 시정 ${r.vis==null?'—':Math.round(r.vis)+'m'} · 조류 ${r.cur==null?'—':Math.round(r.cur)+'cm/s'}${r.p_hs!=null?'<br>하이브리드: P(파고>1.0m) '+Math.round(r.p_hs*100)+'% · 95% 구간 '+r.hs_pi[0].toFixed(2)+'~'+r.hs_pi[1].toFixed(2)+'m':''}${r.ws_hyb!=null?'<br>하이브리드 바람(항내 조위관측소 기준·그림자 모드) '+r.ws_hyb.toFixed(1)+'m/s · P(>5m/s) '+Math.round((r.p_ws5||0)*100)+'%':''}${mo?'<br>자체 모델 변위(미검증 참고) 앞뒤 '+mo[0].toFixed(2)+' · 옆 '+mo[1].toFixed(2)+'m':''}${(r.why[ck]||[]).length?'<br>'+r.why[ck].map(esc).join('<br>'):''}`}
 function renderStrip(){
   const ck=caseKey();const s=$('strip');s.innerHTML='';
   D.rows.forEach(r=>{const e=document.createElement('span');e.style.background=C[r.code[ck]];if(r.t==D.now.row.t)e.className='now';
@@ -470,14 +470,15 @@ function rng(seed){let x=seed>>>0||1;return()=>{x^=x<<13;x>>>=0;x^=x>>17;x^=x<<5
 function simParams(){return{rule:$('s_rule').value,meas:$('s_meas').checked,wsc:+$('s_wsc').value,wsn:+$('s_wsn').value,hs:+$('s_hs').value,mo:+$('s_mo').value,dw:+$('s_dw').value,dh:+$('s_dh').value,
   dur:Math.ceil((+$('s_vol').value)/(+$('s_rate').value)+(+$('s_prep').value)),n:+$('s_n').value,start:+$('s_start').value}}
 function hourState(S,k,ws,hs,P,c){const h=S.hours[k],L=S.limits;if(ws==null||hs==null)return'-';
-  // 일본 2025.3 개정 p.16: 이송 한계 = ①(풍속·파고) 또는 ②(상대동요 허용 범위). 접현 = 5m/s(숙련 주간 8m/s)
+  // 일본 2025.3 개정 인쇄 15쪽: 이송 한계 = ①(풍속·파고) 또는 ②(상대동요 허용 범위). 접현 = 5m/s(숙련 주간 8m/s)
   const hd=h.hs>0?hs/h.hs:1,mo=h.mo[c];
   if(h.warn||ws>=L.storm_ws||hs>=L.storm_hs)return'N';
   const c1=ws<=P.wsn&&hs<=P.hs;
-  const c2=P.rule=='jp12'&&P.meas&&ws<=L.unb_ws&&hs<=L.unb_hs&&mo&&mo[0]*hd<=L.surge*P.mo&&mo[1]*hd<=L.sway*P.mo;
-  if(!(c1||c2))return'N';
   const hr=+h.t.slice(11,13),day=hr>=L.day[0]&&hr<L.day[1];
   const contact=day?P.wsc:Math.min(P.wsc,L.ws_contact);
+  // ② 상한 = 접현 조건까지(資料3-1). 자체 모델은 검증 실패 → 쓰지 않고, 「② 실측 확인」을 켜면 그 구간이 실측으로 확인됐다고 가정
+  const c2=P.rule=='jp12'&&P.meas&&ws<=contact&&hs<=L.hs;
+  if(!(c1||c2))return'N';
   if(h.soft||ws>contact||hs>=1.0)return'C';return'G'}
 function simulate(S,P,start,N,seed){const R=rng(seed),res=S.resid.length?S.resid:[0],out={ok:0,n:0,abort:new Array(P.dur).fill(0),nostart:0};
   for(let i=0;i<N;i++){const m=Math.floor(R()*51),r=res[Math.floor(R()*res.length)];let ok=true,bad=-1;
@@ -516,7 +517,7 @@ function simRun(){const S=D.sim;if(!S)return;const P=simParams();const t0=perfor
    <div class="sm mu" style="margin-top:10px">작업 중 중단 시점 분포(시작 후 시간)</div><svg viewBox="0 0 300 56" style="width:100%;max-width:520px;height:70px">${bars}<line x1="0" y1="52" x2="300" y2="52" stroke="var(--ln)"/></svg>
    <div class="sm mu" style="margin-top:6px">시작 시각별 완료 확률(7일, 표본 300) — 지금 조건 그대로 시작했을 때</div>
    <div class="strip">${strip.map((v,k)=>`<span style="background:${col(v)}" title="${S.hours[k].t.slice(5,13).replace('T',' ')}시 ${v==null?'—':Math.round(v*100)+'%'}"${k==P.start?' class="now"':''}></span>`).join('')}</div>
-   <div class="note">방법: ECMWF 앙상블 51개 구성원의 풍속 × 간절곶 실측으로 배운 파고 오차 분포(200분위)를 표본마다 뽑아 시간별로 같은 판정 규칙(특보·풍랑주의보 기준, 이송 한계 ① 풍속·파고 또는 ② 선종별 매니폴드 상대동요, 접현 풍속, 시정)을 적용합니다. ②는 실측이 있을 때만 씁니다(「② 실측 있음」을 켜면 키트 실측이 모델 값과 같다고 가정한 「만약」 결과). 변위는 결정론 변위를 파고 비율로 늘린 근사입니다. DNV α 방식은 DNV(2011) 예보 B급 α(파고 ${S.dnv.a_hs}, 바람 ${S.dnv.a_ws}, ${S.dnv.src.split('—')[1]||''})로 한도를 낮춘 뒤 단일 예보로 판단하는 업계 표준 절차입니다. 이 시뮬레이터는 그 표준을 표본 기반 실패확률(Gintautas·Sørensen 2017, JMSE)로 확장한 것입니다.</div>`;
+   <div class="note">방법: ECMWF 앙상블 51개 구성원의 풍속 × 간절곶 실측으로 배운 파고 오차 분포(200분위)를 표본마다 뽑아 시간별로 같은 판정 규칙(특보·풍랑주의보 기준, 이송 한계 ① 풍속·파고 또는 ② 선종별 매니폴드 상대동요, 접현 풍속, 시정)을 적용합니다. ②는 실측이 있을 때만 씁니다. 「② 실측으로 확인됐다고 가정」을 켜면 접현 조건(주간 숙련 8m/s, 그 외 5m/s, 파고 1.0m — 일본 위원회 資料3-1)까지 ②가 허용된다고 놓은 「만약」 결과입니다. 자체 동요 모델은 기준 사례 검증에 실패해 쓰지 않습니다. DNV α 방식은 DNV(2011) 예보 B급 α(파고 ${S.dnv.a_hs}, 바람 ${S.dnv.a_ws}, ${S.dnv.src.split('—')[1]||''})로 한도를 낮춘 뒤 단일 예보로 판단하는 업계 표준 절차입니다. 이 시뮬레이터는 그 표준을 표본 기반 실패확률(Gintautas·Sørensen 2017, JMSE)로 확장한 것입니다.</div>`;
 }
 function renderVer(){const V=D.verification||{};const w=V.ecmwf_wind||{};let h='<div class="sm mu">ECMWF 바람 예보 vs 울산 조위관측소(항내) 실측(최근 30일) — 항내라 바람이 약하게 잡힘, 참고용</div><table><tr><th>선행</th><th>시간수</th><th>편차</th><th>MAE</th><th>RMSE</th><th>5m/s 판정 일치</th></tr>';
   for(const[k,v]of Object.entries(w))h+=v.n>=6?`<tr><td>${k}</td><td>${v.n}</td><td>${v.bias>0?'+':''}${v.bias}</td><td>${v.mae}</td><td>${v.rmse}</td><td>${Math.round(v.agree*100)}%</td></tr>`:'';
