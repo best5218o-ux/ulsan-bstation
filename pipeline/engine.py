@@ -93,6 +93,10 @@ def classify(h, case, started=False):
         soft.append(h['pre'] + '(신규 접현 제한)')
     if h.get('hs_kma') is not None and h['hs_kma'] > HS_MAX and hs <= HS_MAX:
         soft.append(f"예보 불일치(기상청 파고 {h['hs_kma']:.1f}m)")
+    if h.get('hs_rww3c') is not None and h['hs_rww3c'] > HS_MAX and hs <= HS_MAX:
+        soft.append(f"예보 불일치(기상청 파랑모델 보정 {h['hs_rww3c']:.1f}m)")
+    if h.get('swell'):
+        soft.append(f"기상청 너울 위험예측 {['', '관심', '주의', '경계', '위험'][min(h['swell'], 4)]}")
     if soft:
         return 'CONT', soft
     return 'GO', []

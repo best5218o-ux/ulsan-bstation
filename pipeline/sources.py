@@ -333,3 +333,119 @@ def previous_runs(days=30):
         return {'time': h['time'], **{f'd{d}': h[f'wind_speed_10m_previous_day{d}'] for d in range(1, 6)}, 'd0': h['wind_speed_10m']}, _st(src, True, len(h['time']), f'지난 {days}일')
     except Exception as e:  # noqa: BLE001
         return None, _st(src, False, 0, str(e))
+
+
+# ── 기상청 지역 파랑모델(RWW3) 소해구 예측 ─────────────────────────
+# E3(35.395N,129.411E)가 든 소해구는 92-3이지만 연안 격자라 파고가 비어 있다(-999).
+# 그래서 파고는 바깥 소해구 92-6(남쪽)·93-1(동쪽) 중 큰 값, 시정은 E3 소해구 92-3 값을 쓴다.
+RWW3_WAVE = [(92, 6), (93, 1)]
+RWW3_VIS = (92, 3)
+
+
+def kma_rww3(hub, now=None, lead=72, step=3):
+    src = '기상청 지역파랑모델(RWW3) 소해구'
+    try:
+        now = now or now_kst()
+        utc = now.astimezone(dt.timezone.utc).replace(minute=0, second=0, microsecond=0, tzinfo=None)
+        base = utc.replace(hour=0 if utc.hour < 12 else 12)
+        cands = [base - dt.timedelta(hours=12 * i) for i in range(4)]
+        url = 'https://apihub.kma.go.kr/api/typ06/url/marine_small_zone.php'
+        zones = dict(Lzone='92,93', Szone='1,3,6', disp=0, help=0)
+
+        def one(fc, ef):
+            txt = _get(url, dict(tma_fc=fc.strftime('%Y%m%d%H'), tma_ef=ef.strftime('%Y%m%d%H'), **zones), hub, keyname='authKey',
+                       enc='cp949', timeout=30, retries=2)
+            if '"status"' in txt[:80]:
+                raise RuntimeError(json.loads(txt)['result']['message'])
+            out = {}
+            for line in txt.splitlines():
+                c = line.split()
+                if len(c) < 18 or not c[0].isdigit():
+                    continue
+                out[(int(c[2]), int(c[3]))] = dict(hs=_f(c[12]), tp=_f(c[13]), wdir=_f(c[14]), ws=_f(c[15]), wd=_f(c[16]),
+                                                   vis=(_f(c[17]) if _f(c[17]) and _f(c[17]) > 0 else None),
+                                                   swell=(int(float(c[20])) if len(c) > 20 and float(c[20]) > 0 else None))
+            return out
+        fc = None
+        for c in cands:
+            try:
+                if one(c, c + dt.timedelta(hours=step)):
+                    fc = c
+                    break
+            except Exception:  # noqa: BLE001
+                continue
+        if fc is None:
+            raise RuntimeError('최근 발표분 없음')
+        import concurrent.futures as _cf
+
+        def safe(ef):
+            try:
+                return ef, one(fc, ef)
+            except Exception:  # noqa: BLE001
+                return ef, None
+        with _cf.ThreadPoolExecutor(6) as ex:
+            got = sorted(ex.map(safe, [fc + dt.timedelta(hours=h) for h in range(0, lead + 1, step)]))
+        rows = []
+        for ef, z in got:
+            if not z:
+                continue
+            wv = [z.get(k) for k in RWW3_WAVE if z.get(k) and z[k]['hs'] is not None]
+            top = max(wv, key=lambda x: x['hs']) if wv else None
+            vz = z.get(RWW3_VIS) or {}
+            k = (ef + dt.timedelta(hours=9)).strftime('%Y-%m-%dT%H:00')
+            rows.append(dict(t=k, hs=top['hs'] if top else None, tp=top['tp'] if top else None, wdir=top['wdir'] if top else None,
+                             ws=top['ws'] if top else None, vis=vz.get('vis'), swell=max([x['swell'] or 0 for x in wv] or [0]) or None))
+        fck = (fc + dt.timedelta(hours=9)).strftime('%Y-%m-%dT%H:00')
+        return dict(fc=fck, rows=rows), _st(src, bool(rows), len(rows), f'발표 {fck} KST · 소해구 92-6/93-1(파고)·92-3(시정)')
+    except Exception as e:  # noqa: BLE001
+        return None, _st(src, False, 0, str(e))
+
+
+# ── 기상청 지상관측(울산 152) 시간자료 — 실측 시정 ─────────────────
+def kma_sfc_ulsan(hub, now=None, hours=6, stn=152):
+    src = '기상청 지상관측 울산(152) 시정·바람'
+    try:
+        now = now or now_kst()
+        t2 = now.replace(minute=0, second=0, microsecond=0)
+        t1 = t2 - dt.timedelta(hours=hours)
+        txt = _get('https://apihub.kma.go.kr/api/typ01/url/kma_sfctm3.php',
+                   dict(tm1=t1.strftime('%Y%m%d%H%M'), tm2=t2.strftime('%Y%m%d%H%M'), stn=stn, help=0), hub, keyname='authKey', enc='cp949', timeout=30)
+        if '"status"' in txt[:80]:
+            raise RuntimeError(json.loads(txt)['result']['message'])
+        rows = []
+        for line in txt.splitlines():
+            c = line.split()
+            if len(c) < 33 or not c[0].isdigit():
+                continue
+            t = c[0]
+            vs = _f(c[32])
+            rows.append(dict(t=f'{t[:4]}-{t[4:6]}-{t[6:8]}T{t[8:10]}:{t[10:12]}', wd=_f(c[2]), ws=_f(c[3]), gust=_f(c[5]),
+                             vis=vs * 10 if vs is not None else None))
+        return rows, _st(src, bool(rows), len(rows), (f"최근 {rows[-1]['t'][11:16]} 시정 {rows[-1]['vis']:.0f}m" if rows and rows[-1]['vis'] is not None else ''))
+    except Exception as e:  # noqa: BLE001
+        return None, _st(src, False, 0, str(e))
+
+
+# ── 기상청 고해상도 격자(500m) 지점 실황 — E3 시정·기온 ──────────────
+def kma_grid_e3(hub, now=None):
+    src = '기상청 500m 격자 실황(E3 지점)'
+    try:
+        now = now or now_kst()
+        tm = now - dt.timedelta(minutes=15)
+        tm = tm.replace(minute=tm.minute // 5 * 5, second=0, microsecond=0)
+        txt = _get('https://apihub.kma.go.kr/api/typ01/url/sfc_nc_var.php',
+                   dict(tm=tm.strftime('%Y%m%d%H%M'), lat=SITE['lat'], lon=SITE['lon'], obs='ws_10m,wd_10m,vs,ta', help=0), hub,
+                   keyname='authKey', enc='cp949', timeout=25, retries=2)
+        if '"status"' in txt[:80]:
+            raise RuntimeError(json.loads(txt)['result']['message'])
+        rows = []
+        for line in txt.splitlines():
+            c = [x.strip() for x in line.split(',')]
+            if len(c) < 5 or not c[0].isdigit():
+                continue
+            t = c[0]
+            vs = _f(c[3])
+            rows.append(dict(t=f'{t[:4]}-{t[4:6]}-{t[6:8]}T{t[8:10]}:{t[10:12]}', ws=_f(c[1]), wd=_f(c[2]), vis=vs * 1000 if vs is not None else None, ta=_f(c[4])))
+        return rows, _st(src, bool(rows), len(rows), (f"최근 {rows[-1]['t'][11:16]} 시정 {rows[-1]['vis']:.0f}m" if rows and rows[-1]['vis'] is not None else ''))
+    except Exception as e:  # noqa: BLE001
+        return None, _st(src, False, 0, str(e))

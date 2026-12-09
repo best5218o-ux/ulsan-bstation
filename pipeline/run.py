@@ -24,7 +24,7 @@ ANCH = json.load(open(os.path.join(os.path.dirname(__file__), 'anchors.json')))
 SITE_URL = 'https://best5218o-ux.github.io/ulsan-bstation/ops/'
 FRESH_MIN = 90
 SPAN_PAST, SPAN_FUT = 48, 168
-TTL = dict(sea=5, dt=5, ais=5, warn=5, ultra=10, vil=30, buoy=30, hf=20, nvgt=30, cur=360, om=60, ens=180, prev=720)
+TTL = dict(sea=5, dt=5, ais=5, warn=5, ultra=10, vil=30, buoy=30, hf=20, nvgt=30, cur=360, om=60, ens=180, prev=720, rww3=180, sfc=10, grid=5)
 
 
 def jload(p, d):
@@ -113,10 +113,11 @@ def main():
         'sea': lambda: S.kma_sea_obs(hub), 'cur': lambda: S.khoa_current(dgk, 3), 'ais': lambda: S.upa_ais(dgk),
         'nvgt': lambda: S.upa_nvgt(dgk), 'om': lambda: S.openmeteo(7, 2), 'dt': lambda: S.khoa_dt(dgk), 'hf': lambda: S.khoa_hf(dgk),
         'ens': lambda: S.ensemble(7), 'prev': lambda: S.previous_runs(30),
+        'rww3': lambda: S.kma_rww3(hub, now), 'sfc': lambda: S.kma_sfc_ulsan(hub, now), 'grid': lambda: S.kma_grid_e3(hub, now),
         'buoy': lambda: S.kma_buoy_series(hub, (now - dt.timedelta(hours=3)).strftime('%Y%m%d%H%M'), now.strftime('%Y%m%d%H%M')),
     }
     res, status = {}, []
-    with cf.ThreadPoolExecutor(7) as ex:
+    with cf.ThreadPoolExecutor(8) as ex:
         fut = {ex.submit(cached, k, f, now): k for k, f in jobs.items()}
         for f in cf.as_completed(fut):
             k = fut[f]
@@ -138,6 +139,16 @@ def main():
     for r in (res.get('dt') or []):
         if r['t'][14:16] == '00' and r.get('ws') is not None:
             obs_db.setdefault(r['t'][:13] + ':00', {})['DT_0020'] = {f: r[f] for f in ('t', 'ws', 'wd', 'gust', 'tide') if r.get(f) is not None}
+    for r in (res.get('sfc') or []):
+        if r['t'][14:16] == '00':
+            obs_db.setdefault(r['t'][:13] + ':00', {})['SFC152'] = {f: r[f] for f in ('t', 'ws', 'wd', 'vis') if r.get(f) is not None}
+    for r in (res.get('grid') or []):
+        if r['t'][14:16] == '00':
+            obs_db.setdefault(r['t'][:13] + ':00', {})['GRID_E3'] = {f: r[f] for f in ('t', 'ws', 'wd', 'vis') if r.get(f) is not None}
+    rww3 = res.get('rww3') or {}
+    for r in rww3.get('rows', []):
+        if r['hs'] is not None and E.parse_t(r['t']) <= (now + dt.timedelta(hours=3)).replace(tzinfo=None):
+            mod_db.setdefault(r['t'], {})['rww3'] = r['hs']
     for r in (res.get('om') or []):
         if E.parse_t(r['t']) <= now.replace(tzinfo=None):
             m = mod_db.setdefault(r['t'], {}); m['om'] = r['hs']; m['omd'] = r['wdir']
@@ -160,13 +171,13 @@ def main():
     vpairs = []
     for k in keys30:
         o = (obs_db[k].get('22483') or {}).get('hs'); m = mod_db[k].get('om')
-        vpairs.append(dict(t=k, obs=o, om=m, cor=E.apply_correction(corr, m, mod_db[k].get('omd')), kma=mod_db[k].get('kma'),
+        vpairs.append(dict(t=k, obs=o, om=m, cor=E.apply_correction(corr, m, mod_db[k].get('omd')), kma=mod_db[k].get('kma'), rww3=mod_db[k].get('rww3'),
                            off=(obs_db[k].get('22189') or {}).get('hs')))
     q95 = E.conformal_q([(p['obs'], p['cor']) for p in vpairs])
     val = dict(station='간절곶 파고부이(22483)', factor=round(corr['f'], 3), method=corr['method'], sec={str(k): round(v, 3) for k, v in corr['sec'].items()},
                n_factor=corr['n'], test=corr['test'], q95=q95,
                raw=E.stats([(p['obs'], p['om']) for p in vpairs]), corrected=E.stats([(p['obs'], p['cor']) for p in vpairs]),
-               kma=E.stats([(p['obs'], p['kma']) for p in vpairs]),
+               kma=E.stats([(p['obs'], p['kma']) for p in vpairs]), rww3=E.stats([(p['obs'], p['rww3']) for p in vpairs]),
                series=[[p['t'][5:13], p['obs'], p['om'], p['kma'], p['off'], round(p['cor'], 2) if p['cor'] is not None else None] for p in vpairs])
 
     # ── 융합 시간축 ────────────────────────────────────────
@@ -188,6 +199,13 @@ def main():
     for p in warn.get('pre', []):
         for hh in range(p['h0'], p['h1']):
             pre_m[f"{now.year}-{p['mon']:02d}-{p['day']:02d}T{hh:02d}:00"] = p['kind']
+    # 기상청 파랑모델(외해 소해구)도 간절곶 실측으로 같은 안전가중 방식 보정 — 24쌍 전에는 판정에 쓰지 않고 표시만
+    f3, n3 = E.hs_correction([(p['obs'], p['rww3']) for p in vpairs], min_n=24)
+    val['rww3_fit'] = dict(f=round(f3, 3), n=n3, used=n3 >= 24)
+    rw = {r['t']: r for r in rww3.get('rows', [])}
+    def rw_at(d):
+        b = d.replace(hour=d.hour // 3 * 3)
+        return rw.get(key(b))
     rows = []
     for d in hours:
         k = key(d)
@@ -203,6 +221,14 @@ def main():
                  hs_up=round(hs + q95, 2) if hs is not None and q95 is not None else None,
                  hs_kma=(vil_m.get(k) or {}).get('hs'), tm=o.get('tm'), wdir=o.get('wdir'), vis=o.get('vis'),
                  cur=cur_m.get(k, (None,))[0], curd=cur_m.get(k, (None, None))[1], pre=pre_m.get(k))
+        r3 = rw_at(d)
+        if r3:
+            h['hs_rww3'], h['tp_rww3'], h['swell'] = r3['hs'], r3['tp'], r3['swell']
+            if n3 >= 24 and r3['hs'] is not None:
+                h['hs_rww3c'] = round(r3['hs'] * f3, 2)
+            if r3.get('vis') is not None:
+                h['vis_rww3'] = r3['vis']
+                h['vis'] = min(h['vis'], r3['vis']) if h.get('vis') is not None else r3['vis']
         if warn.get('active') and base <= d <= base + dt.timedelta(hours=6):
             h['warn'] = '·'.join(warn['active'])
         if not res.get('warn') and base <= d <= base + dt.timedelta(hours=24):
@@ -232,6 +258,23 @@ def main():
         if mx[0] > (cur_row['ws'] or 0):
             cur_row['ws'], cur_row['wd'] = mx[0], mx[1]
         obs_used['ws'] = ' · '.join(x[2] for x in wobs) + ' — 실측·예보 중 큰 값 사용'
+    gl = [r for r in (res.get('grid') or []) if r.get('ws') is not None]
+    if gl and (age_min(gl[-1]['t'], now) or 1e9) <= 30:
+        g3 = gl[-1]
+        wobs.append((g3['ws'], g3['wd'], f"500m 격자 E3 {g3['ws']}m/s ({g3['t'][11:16]})"))
+        if g3['ws'] > (cur_row['ws'] or 0):
+            cur_row['ws'], cur_row['wd'] = g3['ws'], g3['wd']
+        obs_used['ws'] = ' · '.join(x[2] for x in wobs) + ' — 실측·예보 중 큰 값 사용'
+    vobs = []
+    sl = [r for r in (res.get('sfc') or []) if r.get('vis') is not None]
+    if sl and (age_min(sl[-1]['t'], now) or 1e9) <= FRESH_MIN:
+        vobs.append((sl[-1]['vis'], f"울산 지상관측 {sl[-1]['vis']:.0f}m ({sl[-1]['t'][11:16]})"))
+    gv = [r for r in (res.get('grid') or []) if r.get('vis') is not None]
+    if gv and (age_min(gv[-1]['t'], now) or 1e9) <= 30:
+        vobs.append((gv[-1]['vis'], f"500m 격자 E3 {gv[-1]['vis']:.0f}m ({gv[-1]['t'][11:16]})"))
+    if vobs:
+        cur_row['vis'] = min(v[0] for v in vobs)
+        obs_used['vis'] = ' · '.join(v[1] for v in vobs) + ' — 작은 값 사용(실측)'
     hfn = hf_near(res.get('hf'), S.SITE['lat'], S.SITE['lon'])
     if hfn:
         cur_row['cur_obs'] = hfn
@@ -332,11 +375,12 @@ def main():
     jsave(os.path.join(ARC, 'state.json'), state)
 
     live = dict(
-        generated=now.isoformat(timespec='seconds'), run_sec=round(time.time() - t0, 1), health=health, version='B-STATION ops 2.0', cadence_min=5,
+        generated=now.isoformat(timespec='seconds'), run_sec=round(time.time() - t0, 1), health=health, version='B-STATION ops 2.1', cadence_min=5,
         site=S.SITE, thresholds=dict(ws_cont=E.WS_CONT, ws_night=E.WS_NIGHT, hs=E.HS_MAX, vis=E.VIS_MIN, surge=1.0, sway=0.75, day=[E.DAY0, E.DAY1]),
         cases=E.CASE_LABEL, status=status, warn=warn, obs=sea, dt=(res.get('dt') or [])[-6:], buoy_series=res.get('buoy') or [], obs_used=obs_used,
         now=dict(row=cur_row, verdict=verdict, real_heading=real_heading), rows=rows, validation=val, verification=verification,
         currents={k: dict(name=v['name'], lat=v['lat'], lon=v['lon']) for k, v in cur.items()}, hf=res.get('hf'),
+        rww3=rww3 or None, sfc=(res.get('sfc') or [])[-6:], grid=(res.get('grid') or [])[-6:],
         ships=ships, occupancy=occ, sts=dict(now=pairs_now, events=events[:50], summary=ST.summary(events)),
         ens=ens_out, alerts=al[:20], push_sent=sent, anchors=ANCH, vil_base=(res.get('vil') or {}).get('base'))
     jsave(os.path.join(OUT, 'live.json'), live)
