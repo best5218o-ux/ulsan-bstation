@@ -212,7 +212,7 @@ function dirTxt(d){if(d==null)return'';const n=['북','북북동','북동','동�
 async function load(){
   try{
     let r=null,src='';
-    try{r=await fetch(LIVE_URL+'?t='+Math.floor(Date.now()/60000),{cache:'no-store'});src='실시간 브랜치';if(!r.ok)r=null}catch(e){r=null}
+    try{const ac=new AbortController();const to=setTimeout(()=>ac.abort(),7000);r=await fetch(LIVE_URL+'?t='+Math.floor(Date.now()/60000),{cache:'no-store',signal:ac.signal});clearTimeout(to);src='실시간 브랜치';if(!r.ok)r=null}catch(e){r=null}   /* 실시간 브랜치가 막힌 망에서도 7초 뒤 게시본으로 */
     if(r){const j=await r.json();const fb=await fetch('data/live.json?'+Date.now(),{cache:'no-store'}).then(x=>x.ok?x.json():null).catch(()=>null);
       D=(fb&&fb.generated>j.generated)?fb:j;if(D===fb)src='게시본'}
     else{r=await fetch('data/live.json?'+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);D=await r.json();src='게시본'}
