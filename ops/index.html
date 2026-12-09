@@ -67,7 +67,7 @@ footer{max-width:1320px;margin:0 auto;padding:4px 14px 30px;color:var(--mu);font
   <span class="sp"></span>
   <label class="sm mu">대상 선박 <select id="case"></select></label>
   <span class="sm mu" id="upd"></span>
-  <a class="sm" href="../">시제품 분석 화면 →</a>
+  <a class="sm" href="../">시제품 분석 화면 →</a> <a class="sm" href="RESEARCH.md">고도화 연구 →</a>
 </header>
 <main>
   <section class="card c12" id="nowcard">
@@ -77,6 +77,7 @@ footer{max-width:1320px;margin:0 auto;padding:4px 14px 30px;color:var(--mu);font
       <div class="kv" id="kv"></div>
     </div>
     <ul class="why" id="why"></ul>
+    <div id="rhbox"></div>
     <div class="note" id="obsused"></div>
   </section>
 
@@ -89,6 +90,8 @@ footer{max-width:1320px;margin:0 auto;padding:4px 14px 30px;color:var(--mu);font
       <div class="sm mu" id="dur"></div>
     </div>
     <div id="wins"></div>
+    <div class="sm mu" style="margin-top:6px">시작 시각별 완료 확률(앙상블 51개, 앞으로 7일) — 칸에 마우스를 올리면 값</div>
+    <div class="strip" id="cstrip" style="height:20px"></div>
     <div class="note">시작 시각은 접현 기준(주간 8m/s·야간 5m/s, 시정 500m, 특보·예비특보 없음)을 만족하고, 이후 소요시간 내내 풍속 8m/s·파고 1.0m·매니폴드 변위 허용치 이내인 경우만 표시합니다.</div>
   </section>
 
@@ -102,8 +105,10 @@ footer{max-width:1320px;margin:0 auto;padding:4px 14px 30px;color:var(--mu);font
     <h2>7일 시간별 판정 <small>한 칸 = 1시간, 지난 48시간 포함 · 마우스를 올리면 상세</small></h2>
     <div class="legend"><span><i style="background:var(--go)"></i>접현 가능</span><span><i style="background:var(--ct)"></i>계속만 가능(새 접현 불가)</span><span><i style="background:var(--ng)"></i>작업 금지</span><span><i style="background:var(--hd)"></i>자료 없음</span><span>흰 테두리 = 지금</span></div>
     <div class="strip" id="strip"></div><div class="days" id="days"></div>
+    <div class="sm mu" style="margin-top:8px">앙상블 51개 중 작업 가능(접현 가능·계속 가능) 비율 — 초록일수록 확실</div>
+    <div class="strip" id="pstrip" style="height:16px"></div>
     <svg id="chart" width="100%" height="230" viewBox="0 0 1000 230" preserveAspectRatio="none" style="margin-top:10px"></svg>
-    <div class="legend"><span><i style="background:#4aa3ff"></i>풍속(m/s, 왼쪽)</span><span><i style="background:#f0a33a"></i>판정 파고(보정, m, 오른쪽)</span><span><i style="background:#c78bff"></i>기상청 단기예보 파고</span><span><i style="background:#ffffff"></i>매니폴드 변위 비율(허용치=1)</span><span>점선 = 기준(8m/s·5m/s·1.0m)</span></div>
+    <div class="legend"><span><i style="background:#4aa3ff"></i>풍속(m/s, 왼쪽)</span><span><i style="background:#f0a33a"></i>판정 파고(보정, m, 오른쪽)</span><span><i style="background:#c78bff"></i>기상청 단기예보 파고</span><span><i style="background:#ffffff"></i>매니폴드 변위 비율(허용치=1)</span><span><i style="background:rgba(240,163,58,.25)"></i>파고 95% 상한(등각 예측)</span><span>점선 = 기준(8m/s·5m/s·1.0m)</span></div>
   </section>
 
   <section class="card c8">
@@ -117,6 +122,15 @@ footer{max-width:1320px;margin:0 auto;padding:4px 14px 30px;color:var(--mu);font
     <div id="obsbox"></div>
   </section>
 
+  <section class="card c6">
+    <h2>실제 접현 기록 <small>AIS로 두 배가 90m 안에 붙어 멈춘 시간을 자동으로 찾아 그때의 실측 바람·파고를 남깁니다</small></h2>
+    <div id="stsbox"></div>
+  </section>
+  <section class="card c6">
+    <h2>예보 적중 추적 <small>예보가 실제로 맞았는지 선행시간별로 공개</small></h2>
+    <div id="verbox"></div>
+  </section>
+
   <section class="card c7">
     <h2>모델 파고 실측 검증 <small id="valinfo"></small></h2>
     <svg id="vchart" width="100%" height="210" viewBox="0 0 700 210" preserveAspectRatio="none"></svg>
@@ -124,7 +138,9 @@ footer{max-width:1320px;margin:0 auto;padding:4px 14px 30px;color:var(--mu);font
     <div id="valtab"></div>
   </section>
   <section class="card c5">
-    <h2>자료 상태 · 실행 기록</h2>
+    <h2>알림 <small><a href="#" id="notibtn">이 화면에서 알림 받기</a> · <a href="data/alerts.xml">Atom 피드</a></small></h2>
+    <div id="alertbox"></div>
+    <h2 style="margin-top:12px">자료 상태 · 실행 기록</h2>
     <div id="srcs"></div>
     <div style="margin-top:10px" class="sm mu">최근 실행(최신이 왼쪽)</div>
     <div class="strip" id="runs" style="height:18px"></div>
@@ -140,6 +156,10 @@ footer{max-width:1320px;margin:0 auto;padding:4px 14px 30px;color:var(--mu);font
       <tr><td>2체 동요</td><td>매니폴드 상대변위 앞뒤 1.0m · 옆 0.75m 이하</td><td>Capytaine 3.1 경계요소법 2체 계류 모델(시제품 ⑨와 같은 계산, 연간 결과 재현 오차 0cm)</td></tr>
       <tr><td>파고 보정</td><td>MFWAM 파고 × 보정계수. 계수는 최근 14일 간절곶 실측과 비교해 「위험 놓침 1시간 = 오경보 5시간」 비용이 가장 작은 값(0.60~1.60)</td><td>기상청 API허브 해양관측 · Open-Meteo Marine</td></tr>
       <tr><td>자료 누락</td><td>기상특보 자료를 받지 못하면 24시간 동안 신규 접현 보류 · 실측 90분 이상 끊기면 예보로 판정하고 표시</td><td>운영 안전 규칙(B-STATION)</td></tr>
+      <tr><td>완료 확률</td><td>ECMWF 앙상블 51개 구성원마다 같은 규칙으로 판정해, 소요시간 내내 작업 가능한 구성원 비율</td><td>Open-Meteo Ensemble(ECMWF IFS ENS) · 파랑은 간절곶 30일 실측 잔차 분포 혼합(ECMWF 파랑 앙상블 값 미제공)</td></tr>
+      <tr><td>95% 상한</td><td>분할 등각 예측: 최근 30일 실측-보정 파고 잔차의 95% 분위를 더한 값(참고 표시)</td><td>간절곶 파고부이 실측</td></tr>
+      <tr><td>실제 선수방향</td><td>정박 중 선박의 AIS 선수방향으로 2체 동요를 다시 계산</td><td>울산항만공사 AIS</td></tr>
+      <tr><td>해류 실측</td><td>울산항 HF 레이더 표층 해류(E3 기준점 0.5km 인근 4개 격자 평균, 참고 표시)</td><td>국립해양조사원 해수유동 관측소(HF_0063)</td></tr>
       <tr><td>예보 불일치</td><td>기상청 단기예보 파고가 1.0m를 넘으면 보정 파고가 낮아도 신규 접현 보류</td><td>기상청 단기예보(5km 격자 104,81)</td></tr>
     </table>
     <div class="note">이 화면은 판단 지원 도구입니다. 최종 작업 결정은 울산항 VTS 통제, 선장·벙커링 책임자 판단, 사업자 안전관리계획을 따릅니다. 조류는 국립해양조사원 예보를 참고로 표시하며 판정에는 넣지 않았습니다(정박지 STS 조류 한도의 공식 기준 미확인).</div>
@@ -151,6 +171,7 @@ footer{max-width:1320px;margin:0 auto;padding:4px 14px 30px;color:var(--mu);font
 const C={GO:'#1fb26b',CONT:'#e2a521',NOGO:'#e5484d',HOLD:'#7c8aa3'};
 const LBL={GO:'접현 가능',CONT:'계속만 가능',NOGO:'작업 금지',HOLD:'판정 보류'};
 let D=null,map=null,layers=null;
+const LIVE_URL='https://raw.githubusercontent.com/best5218o-ux/ulsan-bstation/live/live.json';
 const $=id=>document.getElementById(id);
 const f1=v=>v==null?'—':(+v).toFixed(1);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -158,20 +179,23 @@ function caseKey(){return $('case').value||'b_0.65'}
 function dirTxt(d){if(d==null)return'';const n=['북','북북동','북동','동북동','동','동남동','남동','남남동','남','남남서','남서','서남서','서','서북서','북서','북북서'];return n[Math.round(((+d)%360)/22.5)%16]}
 async function load(){
   try{
-    const r=await fetch('data/live.json?'+Date.now(),{cache:'no-store'});
-    if(!r.ok)throw new Error('HTTP '+r.status);
-    D=await r.json();render();
+    let r=null,src='';
+    try{r=await fetch(LIVE_URL+'?t='+Math.floor(Date.now()/60000),{cache:'no-store'});src='실시간 브랜치';if(!r.ok)r=null}catch(e){r=null}
+    if(r){const j=await r.json();const fb=await fetch('data/live.json?'+Date.now(),{cache:'no-store'}).then(x=>x.ok?x.json():null).catch(()=>null);
+      D=(fb&&fb.generated>j.generated)?fb:j;if(D===fb)src='게시본'}
+    else{r=await fetch('data/live.json?'+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);D=await r.json();src='게시본'}
+    D._src=src;render();notifyCheck();
   }catch(e){$('health').className='badge b-down';$('health').textContent='자료 불러오기 실패';$('nowcard').insertAdjacentHTML('beforeend','<div class="err">자료 파일을 읽지 못했습니다: '+esc(e.message)+'</div>')}
 }
 function render(){
   const h=D.health;$('health').className='badge '+(h=='OK'?'b-ok':h=='DEGRADED'?'b-deg':'b-down');
   $('health').textContent=h=='OK'?'자료 정상':h=='DEGRADED'?'일부 자료 지연':'자료 장애';
   const gen=new Date(D.generated);const age=Math.round((Date.now()-gen)/60000);
-  $('upd').innerHTML='갱신 '+D.generated.slice(5,16).replace('T',' ')+' ('+age+'분 전)'+(age>75?' <b class="bad">· 갱신 지연</b>':'');
+  $('upd').innerHTML='판정 '+D.generated.slice(5,16).replace('T',' ')+' ('+age+'분 전 · '+(D.cadence_min||30)+'분 주기)'+(age>Math.max(20,(D.cadence_min||30)*3)?' <b class="bad">· 갱신 지연</b>':'');
   if(!$('case').options.length){for(const[k,v]of Object.entries(D.cases)){const o=document.createElement('option');o.value=k;o.textContent=v;$('case').appendChild(o)}
     const sv=localStorage.getItem('bs_case');if(sv&&D.cases[sv])$('case').value=sv}
-  renderNow();renderPlan();renderWarn();renderStrip();renderChart();renderMap();renderObs();renderVal();renderSrc();
-  $('foot').innerHTML='자료: 기상청 단기예보·초단기예보·기상특보(공공데이터포털), 기상청 API허브 해양관측(간절곶 파고부이·울산 해양기상부이·울산 등표), 국립해양조사원 조류예보, 울산항만공사 선박위치정보(AIS)·정박지 정보, Open-Meteo(ECMWF IFS·Météo-France MFWAM), 바탕지도 © OpenStreetMap 기여자. '+esc(D.version)+' · 30분 주기 자동 갱신(GitHub Actions) · 처리시간 '+D.run_sec+'초';
+  renderNow();renderPlan();renderWarn();renderStrip();renderPStrip();renderChart();renderMap();renderObs();renderVal();renderSrc();renderSTS();renderVer();renderAlerts();
+  $('foot').innerHTML='자료: 기상청 단기예보·초단기예보·기상특보(공공데이터포털), 기상청 API허브 해양관측(간절곶 파고부이·울산 해양기상부이·울산 등표), 국립해양조사원 조류예보, 울산항만공사 선박위치정보(AIS)·정박지 정보, Open-Meteo(ECMWF IFS·Météo-France MFWAM), 바탕지도 © OpenStreetMap 기여자. '+esc(D.version)+' · 5분 주기 자동 판정(GitHub Actions 연쇄 실행) · 처리시간 '+D.run_sec+'초';
 }
 function renderNow(){
   const ck=caseKey(),N=D.now,row=N.row,v=N.verdict[ck];
@@ -186,15 +210,19 @@ function renderNow(){
   h+=cell('유의파고',f1(row.hs)+' m',D.obs_used.hs?'간절곶 실측':'보정 모델',row.hs>th.hs?'bad':'okc');
   h+=cell('파주기 · 파향',f1(row.tm)+' s',dirTxt(row.wdir)+'에서');
   h+=cell('시정',row.vis==null?'—':(row.vis>=10000?'10km+':Math.round(row.vis)+' m'),'Open-Meteo 예보',row.vis!=null&&row.vis<th.vis?'bad':'');
-  h+=cell('조류(최대)',row.cur==null?'—':(row.cur/51.44).toFixed(1)+' kn',row.cur==null?'':Math.round(row.cur)+' cm/s · '+(row.curd||'')+' · 참고');
+  h+=cell('조류 예보(최대)',row.cur==null?'—':(row.cur/51.44).toFixed(1)+' kn',row.cur==null?'':Math.round(row.cur)+' cm/s · '+(row.curd||'')+' · 참고');
+  if(row.cur_obs)h+=cell('해류 실측(HF 레이더)',(row.cur_obs.v/51.44).toFixed(2)+' kn',Math.round(row.cur_obs.v)+' cm/s · '+dirTxt(row.cur_obs.dir)+'쪽 · '+row.cur_obs.t.slice(11,16)+' · '+row.cur_obs.km+'km');
   if(mo){h+=`<div><div class="k">매니폴드 변위 앞뒤</div><div class="v">${mo[0].toFixed(2)} m</div><div class="s">허용 ${th.surge} m</div>${g(mo[0],th.surge)}</div>`;
          h+=`<div><div class="k">매니폴드 변위 옆</div><div class="v">${mo[1].toFixed(2)} m</div><div class="s">허용 ${th.sway} m</div>${g(mo[1],th.sway)}</div>`}
   h+=cell('기상특보',row.warn?esc(row.warn):'없음',D.warn&&D.warn.zone?esc(D.warn.zone):'',row.warn?'bad':'okc');
   $('kv').innerHTML=h;
+  const RH=D.now.real_heading||[];$('rhbox').innerHTML=RH.length?'<div class="sm mu" style="margin-top:8px">정박 중인 실제 선박의 AIS 선수방향으로 다시 계산한 매니폴드 변위(현재 선택 선종 가정)</div><table><tr><th>선박</th><th>정박지</th><th>선수방향</th><th>앞뒤</th><th>옆</th></tr>'+RH.map(r=>{const m=r.mo[ck];return `<tr><td>${esc(r.nm)}</td><td>${r.anch}</td><td>${r.hdg}°</td><td class="${m&&m[0]>th.surge?'bad':''}">${m?m[0].toFixed(2):'—'}m</td><td class="${m&&m[1]>th.sway?'bad':''}">${m?m[1].toFixed(2):'—'}m</td></tr>`}).join('')+'</table>':'';
   $('why').innerHTML=(v.why||[]).map(w=>'<li>'+esc(w)+'</li>').join('')||'<li class="okc">접현 개시·지속 기준, 특보, 동요 허용치를 모두 만족합니다.</li>';
   const u=[];if(D.obs_used.hs)u.push(D.obs_used.hs);if(D.obs_used.ws)u.push(D.obs_used.ws);
   $('obsused').textContent=u.length?'현재 판정에 반영한 실측: '+u.join(' · '):'실측 자료가 90분 이상 지나 예보값으로 판정했습니다.';
 }
+function ensProb(ck,t,dur){const E=D.ens;if(!E)return null;const i=E.times.indexOf(t);if(i<0)return null;let n=0,ok=0;for(const s of E.codes[ck]){const seg=s.slice(i,i+dur);if(seg.length<dur||seg.includes('-'))continue;n++;if(seg[0]=='G'&&/^[GC]+$/.test(seg))ok++}return n?ok/n:null}
+function pcol(p){if(p==null)return C.HOLD;const h=p<.5?0:p<.8?38:140;return `hsl(${h},70%,${28+p*22}%)`}
 function future(){const i=D.rows.findIndex(r=>r.t==D.now.row.t);return D.rows.slice(Math.max(0,i))}
 function renderPlan(){
   const ck=caseKey(),vol=+$('vol').value||0,rate=+$('rate').value,ovh=+$('ovh').value||0;
@@ -206,7 +234,10 @@ function renderPlan(){
   if(!out.length){$('wins').innerHTML='<div class="win"><span class="pill p-NOGO">없음</span> 예보 기간('+R.length+'시간) 안에 '+dur+'시간 연속 작업할 수 있는 창이 없습니다.</div>';return}
   const fmt=t=>t.slice(5,13).replace('T',' ')+'시';
   $('wins').innerHTML=out.slice(0,6).map((w,k)=>{const hrs=w.j-w.i+1;const endT=new Date(new Date(w.end).getTime()+3600e3).toISOString();
-    return `<div class="win"><span class="pill ${k?'p-GO':'p-GO'}">${k==0?'가장 빠른 창':'창 '+(k+1)}</span><b>${fmt(w.s)}</b><span class="mu">~ 시작 가능 마지막 ${fmt(R[w.j].t)} (${hrs}시간 폭)</span><span class="mu sm">· ${fmt(w.s)} 시작 시 ${fmt(R[w.i+dur-1].t)} 종료</span></div>`}).join('');
+    let best=null;for(let q=w.i;q<=w.j;q++){const p=ensProb(ck,R[q].t,dur);if(p!=null&&(!best||p>best.p))best={p,t:R[q].t}}
+    const p0=ensProb(ck,w.s,dur);const pc=p=>p==null?'':`<span class="pill" style="background:${pcol(p)};color:#fff">완료 확률 ${Math.round(p*100)}%</span>`;
+    return `<div class="win"><span class="pill p-GO">${k==0?'가장 빠른 창':'창 '+(k+1)}</span><b>${fmt(w.s)}</b>${pc(p0)}<span class="mu">~ 시작 가능 마지막 ${fmt(R[w.j].t)} (${hrs}시간 폭)</span>${best&&best.t!=w.s?`<span class="sm">· 가장 확실한 시작 <b>${fmt(best.t)}</b> (${Math.round(best.p*100)}%)</span>`:''}</div>`}).join('');
+  const cs=$('cstrip');cs.innerHTML='';R.forEach(r=>{const p=ensProb(ck,r.t,dur);const e=document.createElement('span');e.style.background=pcol(p);e.onmousemove=ev=>tipShow(ev,`${r.t.replace('T',' ')} 시작 · ${dur}시간 작업<br>완료 확률 ${p==null?'자료 없음':Math.round(p*100)+'%'}`);e.onmouseleave=tipHide;cs.appendChild(e)});
 }
 function renderWarn(){
   const W=D.warn||{};$('warnt').textContent=W.tmFc?('발표 '+String(W.tmFc).slice(4,6)+'/'+String(W.tmFc).slice(6,8)+' '+String(W.tmFc).slice(8,10)+':'+String(W.tmFc).slice(10,12)):'';
@@ -229,6 +260,9 @@ function renderStrip(){
   if(off){const sp=document.createElement('span');sp.style.flex=24-off;d.appendChild(sp)}
   for(let i=(off?24-off:0);i<D.rows.length;i+=24){const sp=document.createElement('span');sp.style.flex=Math.min(24,D.rows.length-i);sp.textContent=D.rows[i].t.slice(5,10);d.appendChild(sp)}
 }
+function renderPStrip(){const ck=caseKey(),E=D.ens,s=$('pstrip');s.innerHTML='';if(!E){s.innerHTML='<span class="mu sm">앙상블 자료 없음</span>';return}
+  D.rows.forEach(r=>{const i=E.times.indexOf(r.t);let p=null;if(i>=0){let n=0,ok=0;for(const c of E.codes[ck]){const ch=c[i];if(ch=='-')continue;n++;if(ch=='G'||ch=='C')ok++}p=n?ok/n:null}
+    const e=document.createElement('span');e.style.background=pcol(p);e.onmousemove=ev=>tipShow(ev,`${r.t.replace('T',' ')}<br>작업 가능 확률 ${p==null?'—':Math.round(p*100)+'%'} (앙상블 ${E.n}개)<br>파랑: ${esc(E.wave||'')}`);e.onmouseleave=tipHide;s.appendChild(e)})}
 function renderChart(){
   const ck=caseKey(),R=D.rows,n=R.length,W=1000,H=230,pl=34,pr=34,pt=8,pb=22,iw=W-pl-pr,ih=H-pt-pb;
   const x=i=>pl+i/(n-1)*iw,yw=v=>pt+ih-(v/16)*ih,yh=v=>pt+ih-(v/4)*ih;
@@ -237,6 +271,9 @@ function renderChart(){
   const ni=R.findIndex(r=>r.t==D.now.row.t);s+=`<line x1="${x(ni)}" x2="${x(ni)}" y1="${pt}" y2="${pt+ih}" stroke="#fff" opacity=".6"/>`;
   for(let i=0;i<n;i+=24){const k=i+((24-+R[0].t.slice(11,13))%24);if(k<n)s+=`<text x="${x(k)+2}" y="${H-6}">${R[k].t.slice(5,10)}</text><line x1="${x(k)}" x2="${x(k)}" y1="${pt}" y2="${pt+ih}" stroke="#1c3354"/>`}
   const path=(fn,col,w,dash)=>{let d='';R.forEach((r,i)=>{const v=fn(r);if(v==null||isNaN(v)){return}d+=(d&&fn(R[i-1])!=null?'L':'M')+x(i).toFixed(1)+' '+v.toFixed(1)});return `<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" ${dash?'stroke-dasharray="'+dash+'"':''}/>`};
+  {let up='',lo='';R.forEach((r,i)=>{if(r.hs_up==null||r.hs==null)return;up+=(up?'L':'M')+x(i).toFixed(1)+' '+yh(Math.min(4,r.hs_up)).toFixed(1)});
+   for(let i=n-1;i>=0;i--){const r=R[i];if(r.hs_up==null||r.hs==null)continue;lo+='L'+x(i).toFixed(1)+' '+yh(Math.min(4,r.hs)).toFixed(1)}
+   if(up)s+=`<path d="${up}${lo}Z" fill="rgba(240,163,58,.22)" stroke="none"/>`}
   s+=path(r=>r.ws==null?null:yw(Math.min(16,r.ws)),'#4aa3ff',1.8);
   s+=path(r=>r.hs_kma==null?null:yh(Math.min(4,r.hs_kma)),'#c78bff',1.4,'3 2');
   s+=path(r=>r.hs==null?null:yh(Math.min(4,r.hs)),'#f0a33a',2);
@@ -254,6 +291,9 @@ function renderMap(){
     const m=L.circleMarker([s.lat,s.lon],{radius:mv?4.5:3.5,color:old?'#55657d':mv?'#4aa3ff':'#e8eef7',weight:1,fillOpacity:old?.25:.85}).bindTooltip(`${esc(s.nm)}<br>${s.anch?esc(s.anch)+' · ':''}${f1(s.sog)}kn${s.drft?' · 흘수 '+s.drft+'m':''}<br>${s.age==null?'시각 미상':s.age<90?s.age+'분 전':Math.round(s.age/60)+'시간 전'}`);m.addTo(layers)});
   Object.entries(D.obs||{}).forEach(([k,o])=>{if(o.lat)L.marker([o.lat,o.lon],{icon:L.divIcon({className:'',html:`<div style="background:#0b1624;border:1px solid #f0a33a;color:#f0a33a;border-radius:4px;padding:1px 4px;font-size:11px;white-space:nowrap">${esc(o.name.replace(' 파고부이','').replace(' 해양기상부이',' 부이'))} ${o.hs!=null?o.hs+'m':''}${o.ws!=null?' '+o.ws+'m/s':''}</div>`})}).addTo(layers)});
   Object.values(D.currents||{}).forEach(c=>{if(c.lat)L.circleMarker([c.lat,c.lon],{radius:5,color:'#7fd3ff',fillOpacity:.2}).bindTooltip('조류예보 '+esc(c.name)).addTo(layers)});
+  if(D.hf&&D.hf.cells){D.hf.cells.forEach(c=>{if(c[3]==null||c[2]==null)return;const L2=Math.min(0.02,c[3]/2500);const a=c[2]*Math.PI/180;const p2=[c[0]+L2*Math.cos(a),c[1]+L2*Math.sin(a)/0.815];
+    L.polyline([[c[0],c[1]],p2],{color:'#7fd3ff',weight:1.2,opacity:.75}).bindTooltip('HF 레이더 실측 해류 '+Math.round(c[3])+'cm/s ('+D.hf.t.slice(11,16)+')').addTo(layers)})}
+  (D.sts&&D.sts.now||[]).forEach(p=>L.circleMarker([p.lat,p.lon],{radius:9,color:'#e2a521',weight:2,fillOpacity:0}).bindTooltip('접현 감지: '+esc(p.a)+' ↔ '+esc(p.b)).addTo(layers));
   L.circleMarker([D.site.lat,D.site.lon],{radius:6,color:'#f0a33a',fillColor:'#f0a33a',fillOpacity:1}).bindTooltip('판정 기준점(바람 격자)').addTo(layers);
   $('aisinfo').textContent='AIS '+(D.ships||[]).length+'척 표시(6시간 이내 '+fresh+'척) · 흰 점 정지, 파란 점 항행, 회색 오래된 위치';
   const order=['E3','E1','E2','B1-1','B1-2','B2-1','B2-2','B3-1','B3-2','M1','M2','M3','M4','M5','M6','M7','W1','T1','T2','T3'];
@@ -266,7 +306,7 @@ function renderObs(){
   $('obsbox').innerHTML=h+'</table>';
 }
 function renderVal(){
-  const V=D.validation;$('valinfo').textContent=V.station+' · 최근 30일 · 보정계수 '+V.factor+' (n='+V.n_factor+')';
+  const V=D.validation;$('valinfo').textContent=V.station+' · 최근 30일 · 보정 '+(V.method=='sector'?'파향별':'전체')+' 계수 '+V.factor+' · 95% 상한 +'+(V.q95??'—')+'m';
   const S=V.series.filter(r=>r[1]!=null);const W=700,H=210,pl=30,pr=8,pt=8,pb=20,iw=W-pl-pr,ih=H-pt-pb,n=V.series.length;
   const mx=Math.max(2,...V.series.flatMap(r=>[r[1]||0,r[2]||0,r[3]||0]));const x=i=>pl+i/(Math.max(1,n-1))*iw,y=v=>pt+ih-v/mx*ih;
   let s='';for(let v=0;v<=mx;v+=1)s+=`<line x1="${pl}" x2="${W-pr}" y1="${y(v)}" y2="${y(v)}" stroke="#1c3354"/><text x="4" y="${y(v)+4}">${v}m</text>`;
@@ -276,15 +316,29 @@ function renderVal(){
   for(let i=0;i<n;i+=Math.max(1,Math.floor(n/7)))s+=`<text x="${x(i)}" y="${H-5}">${V.series[i][0].slice(0,5)}</text>`;
   $('vchart').innerHTML=s;
   const row=(nm,st)=>st&&st.n>=3?`<tr><td>${nm}</td><td>${st.n}</td><td>${st.bias>0?'+':''}${st.bias}</td><td>${st.rmse}</td><td>${st.r??'—'}</td><td>${Math.round(st.agree*100)}%</td><td class="${st.miss?'bad':''}">${st.miss}</td></tr>`:`<tr><td>${nm}</td><td colspan="6" class="mu">비교 자료 누적 중(n=${st?st.n:0})</td></tr>`;
-  $('valtab').innerHTML='<table><tr><th>모델</th><th>시간수</th><th>편차(m)</th><th>RMSE(m)</th><th>상관</th><th>1.0m 판정 일치</th><th>위험 놓침</th></tr>'+row('MFWAM 원값',V.raw)+row('MFWAM 보정',V.corrected)+row('기상청 단기예보',V.kma)+'</table><div class="note">위험 놓침 = 실측은 1.0m 초과인데 모델은 1.0m 이하로 본 시간 수. 판정은 보정 파고를 쓰고, 기상청 예보가 1.0m를 넘으면 신규 접현을 보류해 놓침을 줄입니다.</div>';
+  $('valtab').innerHTML='<table><tr><th>모델</th><th>시간수</th><th>편차(m)</th><th>RMSE(m)</th><th>상관</th><th>1.0m 판정 일치</th><th>위험 놓침</th></tr>'+row('MFWAM 원값',V.raw)+row('MFWAM 보정',V.corrected)+row('기상청 단기예보',V.kma)+'</table>'+(V.test?`<div class="note">보정 방식 자동 선택(최근 25% 자료로 시험, ${V.test.n}시간): 전체 계수 비용 ${V.test.global_.cost}(놓침 ${V.test.global_.miss}·오경보 ${V.test.global_.fa}) vs 파향별 ${V.test.sector.cost}(놓침 ${V.test.sector.miss}·오경보 ${V.test.sector.fa}) → ${V.method=='sector'?'파향별':'전체'} 채택. 등각 예측 95% 상한 = 보정 파고 + ${V.q95}m.</div>`:'')+'<div class="note">위험 놓침 = 실측은 1.0m 초과인데 모델은 1.0m 이하로 본 시간 수. 판정은 보정 파고를 쓰고, 기상청 예보가 1.0m를 넘으면 신규 접현을 보류해 놓침을 줄입니다.</div>';
 }
+function renderSTS(){const T=D.sts||{};const sm=T.summary||{};let h='';
+  h+=(T.now&&T.now.length)?T.now.map(p=>`<div class="win"><span class="pill p-CONT">접현 중</span><b>${esc(p.a)} ↔ ${esc(p.b)}</b><span class="mu sm">${esc(p.anch)} · 간격 ${p.dist}m</span></div>`).join(''):'<div class="win"><span class="pill p-HOLD">없음</span>지금 정박지 안에서 붙어 있는 선박 쌍이 없습니다.</div>';
+  const ev=(T.events||[]);h+='<table style="margin-top:8px"><tr><th>시작</th><th>선박</th><th>정박지</th><th>시간</th><th>최대 풍속</th><th>최대 파고</th></tr>'+(ev.length?ev.slice(0,8).map(e=>`<tr><td>${e.start.slice(5,16).replace('T',' ')}</td><td class="sm">${esc(e.a)} ↔ ${esc(e.b)}</td><td>${esc(e.anch)}</td><td>${e.open?'진행 중':(e.hours??'—')+'h'}</td><td>${e.ws_max??'—'}</td><td>${e.hs_max??'—'}</td></tr>`).join(''):'<tr><td colspan="6" class="mu">기록 누적 중 — 2026-12-09부터 5분마다 확인</td></tr>')+'</table>';
+  h+=sm.n?`<div class="note">완료 ${sm.n}건: 작업 중 최대 풍속 90% 분위 ${sm.ws_p90}m/s, 최대 파고 90% 분위 ${sm.hs_p90}m, 소요 중앙값 ${sm.hours_med}h — 이 값이 쌓이면 「울산에서 실제로 작업한 한계」가 됩니다.</div>`:'<div class="note">사건이 쌓이면 실제 작업 한계(풍속·파고 분위수)를 자동으로 계산합니다. 가상 자료는 쓰지 않습니다.</div>';
+  $('stsbox').innerHTML=h}
+function renderVer(){const V=D.verification||{};const w=V.ecmwf_wind||{};let h='<div class="sm mu">ECMWF 바람 예보 vs 울산 등표 실측(최근 30일)</div><table><tr><th>선행</th><th>시간수</th><th>편차</th><th>MAE</th><th>RMSE</th><th>8m/s 판정 일치</th></tr>';
+  for(const[k,v]of Object.entries(w))h+=v.n>=6?`<tr><td>${k}</td><td>${v.n}</td><td>${v.bias>0?'+':''}${v.bias}</td><td>${v.mae}</td><td>${v.rmse}</td><td>${Math.round(v.agree*100)}%</td></tr>`:'';
+  h+='</table><div class="sm mu" style="margin-top:8px">B-STATION 자체 판정 예보 vs 실측(실행마다 저장, 누적 중)</div><table><tr><th>선행시간</th><th>파고 n</th><th>파고 RMSE</th><th>1.0m 일치</th><th>위험 놓침</th><th>풍속 RMSE</th></tr>';
+  for(const[k,v]of Object.entries(V.own||{}))h+=`<tr><td>${k}</td><td>${v.hs.n}</td><td>${v.hs.rmse??'—'}</td><td>${v.hs.agree!=null?Math.round(v.hs.agree*100)+'%':'—'}</td><td>${v.hs.miss??'—'}</td><td>${v.ws.rmse??'—'}</td></tr>`;
+  $('verbox').innerHTML=h+'</table><div class="note">'+esc(V.note||'')+'. 편차가 음수면 예보가 실측보다 약하게 본 것.</div>'}
+function renderAlerts(){const A=D.alerts||[];$('alertbox').innerHTML=A.length?A.slice(0,6).map(a=>`<div class="win"><span class="pill ${a.lvl=='high'?'p-NOGO':'p-CONT'}">${esc(a.kind)}</span>${esc(a.msg)}<span class="mu sm">${a.t.slice(5,16).replace('T',' ')}</span></div>`).join(''):'<div class="mu sm">아직 알림이 없습니다. 판정 변경·특보 발효/해제·작업창 변동 시 기록됩니다.</div>'}
+let lastAlert=localStorage.getItem('bs_last_alert')||'';
+function notifyCheck(){const a=(D.alerts||[])[0];if(!a||a.t<=lastAlert)return;if(lastAlert&&window.Notification&&Notification.permission=='granted')new Notification('B-STATION '+a.kind,{body:a.msg});lastAlert=a.t;localStorage.setItem('bs_last_alert',a.t)}
+document.addEventListener('click',e=>{if(e.target.id=='notibtn'){e.preventDefault();if(window.Notification)Notification.requestPermission().then(p=>{e.target.textContent=p=='granted'?'알림 켜짐(이 화면이 열려 있는 동안)':'브라우저가 알림을 막았습니다'})}});
 function renderSrc(){
   $('srcs').innerHTML='<table><tr><th>자료</th><th>상태</th><th>내용</th></tr>'+D.status.map(s=>`<tr><td class="sm">${esc(s.src)}</td><td><span class="pill ${s.ok?'p-GO':'p-NOGO'}">${s.ok?'정상':'실패'}</span></td><td class="sm mu">${esc(s.msg)}</td></tr>`).join('')+'</table>';
   fetch('data/archive/runs.json?'+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(R=>{const ck=caseKey();const e=$('runs');e.innerHTML='';R.slice(0,96).forEach(r=>{const sp=document.createElement('span');sp.style.background=C[(r.v||{})[ck]]||C.HOLD;sp.onmousemove=ev=>tipShow(ev,`${r.t.replace('T',' ')}<br>${LBL[(r.v||{})[ck]]||'—'} · 자료 ${r.ok}/${r.total} · 파고 ${f1(r.hs)}m · 풍속 ${f1(r.ws)}m/s`);sp.onmouseleave=tipHide;e.appendChild(sp)})}).catch(()=>{});
 }
 $('case').onchange=()=>{localStorage.setItem('bs_case',caseKey());render()};
 ['vol','rate','ovh'].forEach(id=>$(id).oninput=()=>D&&renderPlan());
-load();setInterval(load,5*60*1000);
+load();setInterval(load,60*1000);
 </script>
 </body>
 </html>

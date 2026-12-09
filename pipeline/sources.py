@@ -266,3 +266,70 @@ def openmeteo(days=7, past=2):
         return rows, _st(src, True, len(rows), f'{days}일 + 지난 {past}일')
     except Exception as e:  # noqa: BLE001
         return None, _st(src, False, 0, str(e))
+
+
+# ── 국립해양조사원 실측: 울산 조위관측소(10분 바람·조위·수온), 울산항 HF 레이더 해류 ──
+def khoa_dt(dgk, code='DT_0020'):
+    src = '국립해양조사원 울산 조위관측소'
+    try:
+        d = now_kst().strftime('%Y%m%d')
+        j = json.loads(_get('https://apis.data.go.kr/1192136/dtRecent/GetDTRecentApiService', dict(type='json', obsCode=code, reqDate=d, min=10, numOfRows=12, pageNo=1), dgk))
+        it = j['body']['items']['item']
+        rows = [dict(t=x['obsrvnDt'][:16].replace(' ', 'T'), wd=_f(x.get('wndrct')), ws=_f(x.get('wspd')), gust=_f(x.get('maxMmntWspd')),
+                     ta=_f(x.get('artmp')), pa=_f(x.get('atmpr')), tw=_f(x.get('wtem')), tide=_f(x.get('bscTdlvHgt')),
+                     lat=_f(x.get('lat')), lon=_f(x.get('lot'))) for x in it]
+        rows.sort(key=lambda r: r['t'])
+        return rows, _st(src, bool(rows), len(rows), f"최신 {rows[-1]['t'][11:16]}" if rows else '')
+    except Exception as e:  # noqa: BLE001
+        return None, _st(src, False, 0, str(e))
+
+
+def khoa_hf(dgk, code='HF_0063', lookback=8):
+    """울산항 HF 레이더 표층 해류(실측). 제공 지연이 있어 최근 자료가 있는 시각까지 거슬러 찾는다."""
+    src = '국립해양조사원 울산항 HF 레이더 해류'
+    try:
+        base = now_kst().replace(minute=0, second=0, microsecond=0)
+        for back in range(0, lookback + 1):
+            t = (base - dt.timedelta(hours=back)).strftime('%Y%m%d%H')
+            j = json.loads(_get('https://apis.data.go.kr/1192136/hfCurrent/GetHFCurrentApiService', dict(type='json', obsCode=code, reqDate=t, numOfRows=300, pageNo=1), dgk, retries=2))
+            if j.get('header', {}).get('resultCode') == '00':
+                it = j['body']['items']['item']
+                cells = [[round(float(x['lat']), 5), round(float(x['lot']), 5), _f(x.get('crdir')), _f(x.get('crsp'))] for x in it]
+                ts = it[0]['obsrvnDt'][:16].replace(' ', 'T') if it else None
+                return dict(t=ts, cells=cells), _st(src, True, len(cells), f'관측 {ts} (제공 지연 약 {back}시간)')
+        raise RuntimeError(f'최근 {lookback}시간 자료 없음')
+    except Exception as e:  # noqa: BLE001
+        return None, _st(src, False, 0, str(e))
+
+
+# ── 앙상블 예보(ECMWF ENS 51개: 바람·파랑) ──────────────────────
+def ensemble(days=7):
+    src = '앙상블 예보(ECMWF ENS 51개)'
+    try:
+        w = json.loads(_get('https://ensemble-api.open-meteo.com/v1/ensemble', dict(latitude=SITE['lat'], longitude=SITE['lon'], hourly='wind_speed_10m,wind_direction_10m', wind_speed_unit='ms', models='ecmwf_ifs025', forecast_days=days, timezone='Asia/Seoul'), timeout=60))
+        m = json.loads(_get('https://marine-api.open-meteo.com/v1/marine', dict(latitude=WAVE_PT['lat'], longitude=WAVE_PT['lon'], hourly='wave_height,wave_direction,wave_period', models='ecmwf_wam025_ensemble', forecast_days=days, timezone='Asia/Seoul'), timeout=60))
+        hw, hm = w['hourly'], m['hourly']
+
+        def members(h, var):
+            ks = [k for k in h if k == var or k.startswith(var + '_member')]
+            ks.sort(key=lambda k: int(k.split('member')[1]) if 'member' in k else 0)
+            return [h[k] for k in ks]
+        ws, wd = members(hw, 'wind_speed_10m'), members(hw, 'wind_direction_10m')
+        hs, hd, tm = members(hm, 'wave_height'), members(hm, 'wave_direction'), members(hm, 'wave_period')
+        n = min(len(ws), len(hs), len(wd), len(hd), len(tm))
+        out = dict(time=hw['time'], mtime=hm['time'], n=n, ws=ws[:n], wd=wd[:n], hs=hs[:n], hd=hd[:n], tm=tm[:n])
+        return out, _st(src, n >= 20, n, f'구성원 {n}개 × {len(hw["time"])}시간')
+    except Exception as e:  # noqa: BLE001
+        return None, _st(src, False, 0, str(e))
+
+
+# ── 선행시간별 과거 예보(검증용, ECMWF 바람) ─────────────────────
+def previous_runs(days=30):
+    src = '과거 예보 이력(ECMWF 1~5일 전)'
+    try:
+        var = ['wind_speed_10m'] + [f'wind_speed_10m_previous_day{d}' for d in range(1, 6)]
+        j = json.loads(_get('https://previous-runs-api.open-meteo.com/v1/forecast', dict(latitude=SITE['lat'], longitude=SITE['lon'], hourly=','.join(var), wind_speed_unit='ms', models='ecmwf_ifs025', past_days=days, forecast_days=1, timezone='Asia/Seoul'), timeout=60))
+        h = j['hourly']
+        return {'time': h['time'], **{f'd{d}': h[f'wind_speed_10m_previous_day{d}'] for d in range(1, 6)}, 'd0': h['wind_speed_10m']}, _st(src, True, len(h['time']), f'지난 {days}일')
+    except Exception as e:  # noqa: BLE001
+        return None, _st(src, False, 0, str(e))

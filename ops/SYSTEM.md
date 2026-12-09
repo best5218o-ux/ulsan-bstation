@@ -1,6 +1,6 @@
-# B-STATION 운영 시스템 — 설계서
+# B-STATION 운영 시스템 — 설계서 (2.0)
 
-울산항 벙커링정박지(E3)에서 선박 대 선박(STS) LNG 벙커링을 지금 시작해도 되는지, 언제 시작해야 끝까지 마칠 수 있는지를 30분마다 판정하는 현장용 판단 지원 시스템.
+울산항 벙커링정박지(E3)에서 선박 대 선박(STS) LNG 벙커링을 지금 시작해도 되는지, 언제 시작해야 끝까지 마칠 수 있는지(완료 확률 포함)를 5분마다 판정하는 현장용 판단 지원 시스템. 2.0에서 추가한 기능과 연구 방향은 [RESEARCH.md](RESEARCH.md).
 
 ## 1. 구성
 
@@ -17,7 +17,12 @@
 | 판정 | `pipeline/engine.py` | 시간별·선종별 GO / CONT / NOGO, 작업창 탐색, 검증 통계 |
 | 동요 | `pipeline/motion.py` | Capytaine BEM 2체 계류 매니폴드 상대변위(시제품 ⑨ 연간 결과 재현 오차 0cm) |
 | 주기 | `pipeline/run.py` | 병렬 수집 → 아카이브 → 보정 → 융합 → 판정 → `ops/data/live.json` |
-| 자동화 | `.github/workflows/ops.yml` | 30분마다 실행, 비밀키는 저장소 Secrets, Pages 게시 |
+| 앙상블 | `pipeline/ens.py` | ECMWF 51개 구성원별 판정 → 완료 확률 |
+| 접현 기록 | `pipeline/sts.py` | AIS 접현 감지·기록 |
+| 적중 추적 | `pipeline/verify.py` | 선행시간별 예보 검증 |
+| 알림 | `pipeline/alerts.py` | 콘솔·Atom·ntfy |
+| 루프 | `pipeline/loop.py` | 5분 주기 실행·`live` 브랜치 게시·30분마다 기록 커밋 |
+| 자동화 | `.github/workflows/ops.yml` | 55분 루프 실행을 연쇄로 이어 상시 운영, 비밀키는 저장소 Secrets, Pages 게시 |
 
 ## 2. 판정 규칙
 

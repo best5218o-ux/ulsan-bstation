@@ -125,3 +125,56 @@ def windows(rows, case, dur):
         else:
             i += 1
     return out
+
+
+# ── 파고 보정 방식 자동 선택(방향별 vs 전체) + 등각 예측 상한 ─────────────
+def sector(d):
+    return None if d is None else int(((d + 45) % 360) // 90)       # 0 북 1 동 2 남 3 서
+
+
+def _cost(p, thr=HS_MAX):
+    miss = sum(o > thr and m <= thr for o, m in p); fa = sum(o <= thr and m > thr for o, m in p)
+    return MISS_WEIGHT * miss + fa, miss, fa
+
+
+def fit_correction(rows):
+    """rows: [(obs, model_hs, model_dir)] 시간순. 최근 25%로 두 방식을 시험해 안전 비용이 작은 쪽을 쓰고, 전체 자료로 다시 맞춘다."""
+    rows = [r for r in rows if r[0] is not None and r[1] is not None]
+    if len(rows) < 96:
+        f, n = hs_correction([(o, m) for o, m, _ in rows])
+        return dict(method='global', f=f, sec={}, n=n, test=None)
+    cut = int(len(rows) * 0.75); tr, te = rows[:cut], rows[cut:]
+    fg, _ = hs_correction([(o, m) for o, m, _ in tr])
+    fs = {}
+    for s in range(4):
+        p = [(o, m) for o, m, d in tr if sector(d) == s]
+        f, n = hs_correction(p, min_n=30)
+        fs[s] = f if n >= 30 else fg
+    cg = _cost([(o, m * fg) for o, m, _ in te]); cs = _cost([(o, m * fs.get(sector(d), fg)) for o, m, d in te])
+    method = 'sector' if cs[0] < cg[0] else 'global'
+    fG, n = hs_correction([(o, m) for o, m, _ in rows])
+    sec = {}
+    if method == 'sector':
+        for s in range(4):
+            p = [(o, m) for o, m, d in rows if sector(d) == s]
+            f, k = hs_correction(p, min_n=30)
+            sec[s] = f if k >= 30 else fG
+    return dict(method=method, f=fG, sec=sec, n=n,
+                test=dict(n=len(te), global_=dict(cost=cg[0], miss=cg[1], fa=cg[2]), sector=dict(cost=cs[0], miss=cs[1], fa=cs[2])))
+
+
+def apply_correction(corr, hs, d):
+    if hs is None:
+        return None
+    if corr['method'] == 'sector' and sector(d) in corr['sec']:
+        return hs * corr['sec'][sector(d)]
+    return hs * corr['f']
+
+
+def conformal_q(pairs, alpha=0.05):
+    """분할 등각 예측: 보정 파고 + q 가 실측을 (1-α) 이상 덮도록 하는 q."""
+    r = sorted(o - m for o, m in pairs if o is not None and m is not None)
+    if len(r) < 50:
+        return None
+    k = min(len(r) - 1, int(math.ceil((1 - alpha) * (len(r) + 1))) - 1)
+    return round(r[k], 3)

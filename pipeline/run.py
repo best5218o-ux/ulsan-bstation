@@ -1,22 +1,30 @@
-"""B-STATION 운영 주기 실행: 수집 → 품질검사 → 융합 → 판정 → 게시 → 기록.
+"""B-STATION 운영 주기 실행(5분): 수집 → 품질검사 → 융합 → 판정 → 앙상블 → 게시 → 기록.
 
-python3 pipeline/run.py            # ops/data/live.json, archive 갱신
-환경변수 DATA_GO_KR_KEY, KMA_APIHUB_KEY 필요(없으면 해당 수집만 실패로 표시하고 계속).
+자료마다 갱신 주기가 달라 캐시 수명(TTL)을 따로 둔다. 5분마다 돌아도 바뀐 자료만 다시 받는다.
+환경변수 DATA_GO_KR_KEY, KMA_APIHUB_KEY (선택 NTFY_TOPIC).
 """
 import concurrent.futures as cf
 import datetime as dt
-import json, os, sys, time
+import hashlib, json, math, os, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import alerts as A   # noqa: E402
 import engine as E   # noqa: E402
+import ens as EN     # noqa: E402
+import motion        # noqa: E402
 import sources as S  # noqa: E402
+import sts as ST     # noqa: E402
+import verify as V   # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 OUT = os.path.join(ROOT, 'ops', 'data')
 ARC = os.path.join(OUT, 'archive')
+CACHE = os.path.join(OUT, 'cache')
 ANCH = json.load(open(os.path.join(os.path.dirname(__file__), 'anchors.json')))
-FRESH_MIN = 90                      # 실측 자료 유효 시간(분)
+SITE_URL = 'https://best5218o-ux.github.io/ulsan-bstation/ops/'
+FRESH_MIN = 90
 SPAN_PAST, SPAN_FUT = 48, 168
+TTL = dict(sea=5, dt=5, ais=5, warn=5, ultra=10, vil=30, buoy=30, hf=20, nvgt=30, cur=360, om=60, ens=180, prev=720)
 
 
 def jload(p, d):
@@ -31,6 +39,25 @@ def jsave(p, o):
     tmp = p + '.tmp'
     json.dump(o, open(tmp, 'w'), ensure_ascii=False, separators=(',', ':'))
     os.replace(tmp, p)
+
+
+def cached(key, fn, now):
+    """캐시가 살아 있으면 그대로, 아니면 새로 받는다. 새로 받다 실패하면 직전 캐시를 「지연」으로 쓴다."""
+    p = os.path.join(CACHE, key + '.json')
+    c = jload(p, None)
+    if c and (now.timestamp() - c['ts']) / 60 < TTL[key]:
+        st = dict(c['status']); st['cached'] = True
+        return c['data'], st
+    data, st = fn()
+    if data is not None:
+        jsave(p, dict(ts=now.timestamp(), data=data, status=st))
+        return data, st
+    if c:
+        st = dict(st); st['stale_min'] = round((now.timestamp() - c['ts']) / 60)
+        st['msg'] = f"새로 받기 실패 — {st['stale_min']}분 전 자료 사용: " + st['msg']
+        st['ok'] = st['stale_min'] <= 3 * TTL[key]
+        return c['data'], st
+    return None, st
 
 
 def pip(lat, lon, poly):
@@ -63,20 +90,34 @@ def age_min(tstr, now):
         return None
 
 
+def hf_near(hf, lat, lon, k=4):
+    if not hf or not hf.get('cells'):
+        return None
+    cs = [c for c in hf['cells'] if c[3] is not None and c[2] is not None]
+    cs.sort(key=lambda c: math.hypot((c[0] - lat) * 111.3, (c[1] - lon) * 90.7))
+    near = cs[:k]
+    if not near:
+        return None
+    u = sum(c[3] * math.sin(math.radians(c[2])) for c in near) / len(near); v = sum(c[3] * math.cos(math.radians(c[2])) for c in near) / len(near)
+    return dict(t=hf['t'], v=round(math.hypot(u, v), 1), dir=round(math.degrees(math.atan2(u, v)) % 360),
+                km=round(math.hypot((near[0][0] - lat) * 111.3, (near[0][1] - lon) * 90.7), 2), n=len(near))
+
+
 def main():
     t0 = time.time()
     now = S.now_kst()
-    dgk = S._key('DATA_GO_KR_KEY', '~/.dgk_none') or S._key('DATA_GO_KR_KEY', '/home/claude/.dgk')
-    hub = S._key('KMA_APIHUB_KEY', '~/.kmak_none') or S._key('KMA_APIHUB_KEY', '/home/claude/.kmak')
+    dgk = S._key('DATA_GO_KR_KEY', '/home/claude/.dgk')
+    hub = S._key('KMA_APIHUB_KEY', '/home/claude/.kmak')
     jobs = {
         'vil': lambda: S.kma_vilage(dgk), 'ultra': lambda: S.kma_ultra(dgk), 'warn': lambda: S.kma_warning(dgk),
         'sea': lambda: S.kma_sea_obs(hub), 'cur': lambda: S.khoa_current(dgk, 3), 'ais': lambda: S.upa_ais(dgk),
-        'nvgt': lambda: S.upa_nvgt(dgk), 'om': lambda: S.openmeteo(7, 2),
+        'nvgt': lambda: S.upa_nvgt(dgk), 'om': lambda: S.openmeteo(7, 2), 'dt': lambda: S.khoa_dt(dgk), 'hf': lambda: S.khoa_hf(dgk),
+        'ens': lambda: S.ensemble(7), 'prev': lambda: S.previous_runs(30),
         'buoy': lambda: S.kma_buoy_series(hub, (now - dt.timedelta(hours=3)).strftime('%Y%m%d%H%M'), now.strftime('%Y%m%d%H%M')),
     }
     res, status = {}, []
-    with cf.ThreadPoolExecutor(6) as ex:
-        fut = {ex.submit(f): k for k, f in jobs.items()}
+    with cf.ThreadPoolExecutor(7) as ex:
+        fut = {ex.submit(cached, k, f, now): k for k, f in jobs.items()}
         for f in cf.as_completed(fut):
             k = fut[f]
             try:
@@ -88,19 +129,20 @@ def main():
     order = list(jobs)
     status.sort(key=lambda s: order.index(s['key']))
 
-    # ── 기록(아카이브): 실측·모델 시간 자료 ─────────────────────
+    # ── 아카이브: 실측·모델 시간 자료 ─────────────────────────
     obs_db = jload(os.path.join(ARC, 'obs_hourly.json'), {})
     mod_db = jload(os.path.join(ARC, 'model_hourly.json'), {})
     sea = res.get('sea') or {}
     for sid, v in sea.items():
-        k = v['t'][:13] + ':00'
-        obs_db.setdefault(k, {})[sid] = {f: v[f] for f in ('t', 'hs', 'ws', 'wd', 'gust') if v.get(f) is not None}
+        obs_db.setdefault(v['t'][:13] + ':00', {})[sid] = {f: v[f] for f in ('t', 'hs', 'ws', 'wd', 'gust') if v.get(f) is not None}
+    for r in (res.get('dt') or []):
+        if r['t'][14:16] == '00' and r.get('ws') is not None:
+            obs_db.setdefault(r['t'][:13] + ':00', {})['DT_0020'] = {f: r[f] for f in ('t', 'ws', 'wd', 'gust', 'tide') if r.get(f) is not None}
     for r in (res.get('om') or []):
         if E.parse_t(r['t']) <= now.replace(tzinfo=None):
-            mod_db.setdefault(r['t'], {})['om'] = r['hs']
+            m = mod_db.setdefault(r['t'], {}); m['om'] = r['hs']; m['omd'] = r['wdir']
     vil = (res.get('vil') or {}).get('rows', [])
     for r in vil:
-        # 가장 최근 발표의 해당 시각 값(선행시간 짧은 것)을 유지
         if r['hs'] is not None and E.parse_t(r['t']) <= (now + dt.timedelta(hours=3)).replace(tzinfo=None):
             mod_db.setdefault(r['t'], {})['kma'] = r['hs']
     cut = (now - dt.timedelta(days=90)).strftime('%Y-%m-%dT%H:00')
@@ -109,22 +151,25 @@ def main():
     jsave(os.path.join(ARC, 'obs_hourly.json'), obs_db)
     jsave(os.path.join(ARC, 'model_hourly.json'), mod_db)
 
-    # ── 실측 대비 모델 파고 보정(최근 14일 간절곶) ───────────────
-    cut14 = (now - dt.timedelta(days=14)).strftime('%Y-%m-%dT%H:00')
-    pairs = [((obs_db[k].get('22483') or {}).get('hs'), mod_db[k].get('om')) for k in sorted(mod_db) if k >= cut14 and k in obs_db]
-    fac, nfac = E.hs_correction(pairs)
+    # ── 파고 보정(방식 자동 선택)·등각 상한 ─────────────────────
+    cut21 = (now - dt.timedelta(days=21)).strftime('%Y-%m-%dT%H:00')
+    krows = [k for k in sorted(mod_db) if k >= cut21 and k in obs_db]
+    corr = E.fit_correction([((obs_db[k].get('22483') or {}).get('hs'), mod_db[k].get('om'), mod_db[k].get('omd')) for k in krows])
     cut30 = (now - dt.timedelta(days=30)).strftime('%Y-%m-%dT%H:00')
     keys30 = [k for k in sorted(mod_db) if k >= cut30 and k in obs_db]
-    vpairs = [dict(t=k, obs=(obs_db[k].get('22483') or {}).get('hs'), om=mod_db[k].get('om'), kma=mod_db[k].get('kma'),
-                   off=(obs_db[k].get('22189') or {}).get('hs')) for k in keys30]
-    val = dict(
-        station='간절곶 파고부이(22483)', factor=round(fac, 3), n_factor=nfac,
-        raw=E.stats([(p['obs'], p['om']) for p in vpairs]),
-        corrected=E.stats([(p['obs'], p['om'] * fac if p['om'] is not None else None) for p in vpairs]),
-        kma=E.stats([(p['obs'], p['kma']) for p in vpairs]),
-        series=[[p['t'][5:13], p['obs'], p['om'], p['kma'], p['off']] for p in vpairs])
+    vpairs = []
+    for k in keys30:
+        o = (obs_db[k].get('22483') or {}).get('hs'); m = mod_db[k].get('om')
+        vpairs.append(dict(t=k, obs=o, om=m, cor=E.apply_correction(corr, m, mod_db[k].get('omd')), kma=mod_db[k].get('kma'),
+                           off=(obs_db[k].get('22189') or {}).get('hs')))
+    q95 = E.conformal_q([(p['obs'], p['cor']) for p in vpairs])
+    val = dict(station='간절곶 파고부이(22483)', factor=round(corr['f'], 3), method=corr['method'], sec={str(k): round(v, 3) for k, v in corr['sec'].items()},
+               n_factor=corr['n'], test=corr['test'], q95=q95,
+               raw=E.stats([(p['obs'], p['om']) for p in vpairs]), corrected=E.stats([(p['obs'], p['cor']) for p in vpairs]),
+               kma=E.stats([(p['obs'], p['kma']) for p in vpairs]),
+               series=[[p['t'][5:13], p['obs'], p['om'], p['kma'], p['off'], round(p['cor'], 2) if p['cor'] is not None else None] for p in vpairs])
 
-    # ── 융합 시간축 ──────────────────────────────────────────
+    # ── 융합 시간축 ────────────────────────────────────────
     base = now.replace(minute=0, second=0, microsecond=0, tzinfo=None)
     hours = [base + dt.timedelta(hours=i) for i in range(-SPAN_PAST, SPAN_FUT + 1)]
     key = lambda d: d.strftime('%Y-%m-%dT%H:00')
@@ -153,7 +198,9 @@ def main():
         if k in ult and ult[k]['ws'] is not None:
             ws, wd, wsrc = ult[k]['ws'], ult[k]['wd'], '기상청 초단기'
         hs_raw = o.get('hs')
-        h = dict(t=k, ws=ws, wd=wd, wsrc=wsrc, gust=o.get('gust'), hs_raw=hs_raw, hs=round(hs_raw * fac, 2) if hs_raw is not None else None,
+        hs = E.apply_correction(corr, hs_raw, o.get('wdir'))
+        h = dict(t=k, ws=ws, wd=wd, wsrc=wsrc, gust=o.get('gust'), hs_raw=hs_raw, hs=round(hs, 2) if hs is not None else None,
+                 hs_up=round(hs + q95, 2) if hs is not None and q95 is not None else None,
                  hs_kma=(vil_m.get(k) or {}).get('hs'), tm=o.get('tm'), wdir=o.get('wdir'), vis=o.get('vis'),
                  cur=cur_m.get(k, (None,))[0], curd=cur_m.get(k, (None, None))[1], pre=pre_m.get(k))
         if warn.get('active') and base <= d <= base + dt.timedelta(hours=6):
@@ -167,22 +214,31 @@ def main():
         for c in E.CASE_KEYS:
             h['code'][c], h['why'][c] = E.classify(h, c)
 
-    # ── 현재 판정(실측 우선) ───────────────────────────────────
+    # ── 현재 판정(실측 우선·보수적) ───────────────────────────
     cur_row = dict(next(h for h in rows if h['t'] == key(base)))
     obs_used = {}
     g = sea.get('22483')
     if g and g.get('hs') is not None and (age_min(g['t'], now) or 1e9) <= FRESH_MIN:
         cur_row['hs'] = g['hs']; obs_used['hs'] = f"간절곶 실측 {g['hs']}m ({g['t'][11:16]})"
+    wobs = []
     w = sea.get('695851')
     if w and w.get('ws') is not None and (age_min(w['t'], now) or 1e9) <= FRESH_MIN:
-        cur_row['ws'] = max(w['ws'], cur_row['ws'] or 0); cur_row['wd'] = w['wd'] if w['ws'] >= (cur_row['ws'] or 0) else cur_row['wd']
-        obs_used['ws'] = f"울산 등표 실측 {w['ws']}m/s ({w['t'][11:16]}), 예보와 큰 값 사용"
+        wobs.append((w['ws'], w['wd'], f"울산 등표 {w['ws']}m/s ({w['t'][11:16]})"))
+    dtl = (res.get('dt') or [])
+    if dtl and dtl[-1].get('ws') is not None and (age_min(dtl[-1]['t'], now) or 1e9) <= 30:
+        wobs.append((dtl[-1]['ws'], dtl[-1]['wd'], f"울산 조위관측소 {dtl[-1]['ws']}m/s ({dtl[-1]['t'][11:16]}, 10분값)"))
+    if wobs:
+        mx = max(wobs, key=lambda x: x[0])
+        if mx[0] > (cur_row['ws'] or 0):
+            cur_row['ws'], cur_row['wd'] = mx[0], mx[1]
+        obs_used['ws'] = ' · '.join(x[2] for x in wobs) + ' — 실측·예보 중 큰 값 사용'
+    hfn = hf_near(res.get('hf'), S.SITE['lat'], S.SITE['lon'])
+    if hfn:
+        cur_row['cur_obs'] = hfn
     E.add_motion([cur_row])
-    verdict = {}
-    for c in E.CASE_KEYS:
-        verdict[c] = dict(zip(('code', 'why'), E.classify(cur_row, c)))
+    verdict = {c: dict(zip(('code', 'why'), E.classify(cur_row, c))) for c in E.CASE_KEYS}
 
-    # ── 정박지 점유(AIS) ─────────────────────────────────────
+    # ── 정박지 점유·실제 선수방향 동요(AIS) ─────────────────────
     ships = []
     for s in (res.get('ais') or []):
         a = anchorage_of(s['lat'], s['lon'])
@@ -196,32 +252,103 @@ def main():
     for s in ships:
         if s['anch'] and s['age'] is not None and s['age'] <= 360 and (s['sog'] or 0) < 1.0:
             occ.setdefault(s['anch'], []).append(s['nm'])
+    real_heading = []
+    if cur_row.get('hs') is not None and cur_row.get('tm') and cur_row.get('wdir') is not None:
+        for s in ships:
+            if s['anch'] in ('E3', 'E1', 'E2') and s.get('hdg') not in (None, 0, 511) and s['age'] is not None and s['age'] <= 120:
+                mo = {}
+                for c in E.CASE_KEYS:
+                    r = motion.pair(*c.split('_')).response(cur_row['hs'], cur_row['tm'], cur_row['wdir'], s['hdg'], cur_row.get('ws'))
+                    if r:
+                        mo[c] = [round(r[0], 2), round(r[1], 2)]
+                real_heading.append(dict(nm=s['nm'], anch=s['anch'], hdg=s['hdg'], mo=mo))
 
-    # ── 자료 상태 판정 ───────────────────────────────────────
-    health = 'OK'
+    # ── 실제 접현(STS) 기록 ───────────────────────────────────
+    events = jload(os.path.join(ARC, 'sts_events.json'), [])
+    pairs_now = ST.detect(ships)
+    events = ST.update(events, pairs_now, now.isoformat(timespec='minutes'),
+                       dict(ws=cur_row.get('ws'), hs=cur_row.get('hs'), gust=(w or {}).get('gust')))
+    jsave(os.path.join(ARC, 'sts_events.json'), events)
+
+    # ── 앙상블 완료 확률(구성원별 판정, 자료 바뀔 때만 다시 계산) ────────
+    ensd = res.get('ens')
+    ens_out = None
+    if ensd:
+        sig = hashlib.md5(json.dumps([ensd['time'][0], ensd['n'], round(corr['f'], 3), corr['method'], warn.get('tmFc'), sorted(pre_m),
+                                      str((res.get('om') or [{}])[0].get('t'))], ensure_ascii=False).encode()).hexdigest()
+        ec = jload(os.path.join(CACHE, 'ens_codes.json'), {})
+        if ec.get('sig') != sig:
+            ensd_c = dict(ensd)
+            ensd_c['hs'] = [[E.apply_correction(corr, v, d) if v is not None else None for v, d in zip(hm, hdm)] for hm, hdm in zip(ensd['hs'], ensd['hd'])]
+            resid = [p['obs'] - p['cor'] for p in vpairs if p['obs'] is not None and p['cor'] is not None]
+            codes, times = EN.member_codes(ensd_c, 1.0, rows, resid)
+            ec = dict(sig=sig, times=times, codes=codes, n=ensd['n'], made=now.isoformat(timespec='minutes'))
+            jsave(os.path.join(CACHE, 'ens_codes.json'), ec)
+        ens_out = dict(times=ec['times'], n=ec['n'], codes=ec['codes'], made=ec['made'],
+                       wave='ECMWF WAM 앙상블' if any(v is not None for m in ensd['hs'] for v in m) else '혼합: 결정론 보정 파고 + 간절곶 30일 실측 잔차 분포')
+
+    # ── 예보 적중 추적 ────────────────────────────────────────
+    snaps = jload(os.path.join(ARC, 'forecast_snaps.json'), [])
+    snap = V.snapshot(rows, now)
+    if not snaps or snaps[0]['issued'] != snap['issued']:
+        snaps.insert(0, snap)
+    snaps = [s for s in snaps if s['issued'] >= cut30][:24 * 31]
+    jsave(os.path.join(ARC, 'forecast_snaps.json'), snaps)
+    obs_ws = {k: (v.get('695851') or {}).get('ws') for k, v in obs_db.items() if (v.get('695851') or {}).get('ws') is not None}
+    obs_hs = {k: (v.get('22483') or {}).get('hs') for k, v in obs_db.items() if (v.get('22483') or {}).get('hs') is not None}
+    verification = dict(ecmwf_wind=V.wind_by_lead(res.get('prev'), obs_ws), own=V.own_by_lead(snaps, obs_hs, obs_ws),
+                        note='바람 실측 = 울산 등표(항내), 파고 실측 = 간절곶 파고부이')
+
+    # ── 자료 상태 ─────────────────────────────────────────────
     crit = {'sea', 'om', 'warn', 'vil'}
+    health = 'OK'
     if any(not s['ok'] for s in status if s['key'] in crit):
         health = 'DEGRADED'
     if not res.get('om') and not vil:
         health = 'DOWN'
 
+    # ── 알림 ─────────────────────────────────────────────────
+    ck = 'b_0.65'
+    first_win, p6 = None, None
+    fut_rows = [h for h in rows if h['t'] >= key(base)]
+    for i, h in enumerate(fut_rows):
+        if i + 6 <= len(fut_rows) and h['code'][ck] == 'GO' and all(x['code'][ck] in ('GO', 'CONT') for x in fut_rows[i:i + 6]):
+            first_win = h['t']
+            if ens_out and h['t'] in ens_out['times']:
+                pr = EN.completion_prob(ens_out['codes'][ck], ens_out['times'].index(h['t']), 6)
+                p6 = f'{round(pr * 100)}%' if pr is not None else None
+            break
+    state = dict(code=verdict[ck]['code'], warn=warn.get('active') or [], win=first_win, p=p6)
+    prev_state = jload(os.path.join(ARC, 'state.json'), None)
+    new_alerts = A.diff(prev_state, state)
+    al = jload(os.path.join(OUT, 'alerts.json'), [])
+    for a in new_alerts:
+        a['t'] = now.isoformat(timespec='seconds')
+        al.insert(0, a)
+    al = al[:200]
+    sent = A.push(new_alerts, now.isoformat(), SITE_URL)
+    jsave(os.path.join(OUT, 'alerts.json'), al)
+    open(os.path.join(OUT, 'alerts.xml'), 'w', encoding='utf-8').write(A.atom(al, SITE_URL))
+    jsave(os.path.join(ARC, 'state.json'), state)
+
     live = dict(
-        generated=now.isoformat(timespec='seconds'), run_sec=round(time.time() - t0, 1), health=health, version='B-STATION ops 1.0',
+        generated=now.isoformat(timespec='seconds'), run_sec=round(time.time() - t0, 1), health=health, version='B-STATION ops 2.0', cadence_min=5,
         site=S.SITE, thresholds=dict(ws_cont=E.WS_CONT, ws_night=E.WS_NIGHT, hs=E.HS_MAX, vis=E.VIS_MIN, surge=1.0, sway=0.75, day=[E.DAY0, E.DAY1]),
-        cases=E.CASE_LABEL, status=status, warn=warn, obs=sea, buoy_series=res.get('buoy') or [], obs_used=obs_used,
-        now=dict(row=cur_row, verdict=verdict), rows=rows, validation=val,
-        currents={k: dict(name=v['name'], lat=v['lat'], lon=v['lon']) for k, v in cur.items()},
-        ships=ships, occupancy=occ, anchors=ANCH, vil_base=(res.get('vil') or {}).get('base'))
+        cases=E.CASE_LABEL, status=status, warn=warn, obs=sea, dt=(res.get('dt') or [])[-6:], buoy_series=res.get('buoy') or [], obs_used=obs_used,
+        now=dict(row=cur_row, verdict=verdict, real_heading=real_heading), rows=rows, validation=val, verification=verification,
+        currents={k: dict(name=v['name'], lat=v['lat'], lon=v['lon']) for k, v in cur.items()}, hf=res.get('hf'),
+        ships=ships, occupancy=occ, sts=dict(now=pairs_now, events=events[:50], summary=ST.summary(events)),
+        ens=ens_out, alerts=al[:20], push_sent=sent, anchors=ANCH, vil_base=(res.get('vil') or {}).get('base'))
     jsave(os.path.join(OUT, 'live.json'), live)
 
-    # ── 실행 기록(감사 추적) ─────────────────────────────────
     runs = jload(os.path.join(ARC, 'runs.json'), [])
-    runs.insert(0, dict(t=now.isoformat(timespec='minutes'), sec=live['run_sec'], health=health,
-                        ok=sum(s['ok'] for s in status), total=len(status),
-                        v={c: verdict[c]['code'] for c in E.CASE_KEYS}, hs=cur_row.get('hs'), ws=cur_row.get('ws'), warn=warn.get('active')))
-    jsave(os.path.join(ARC, 'runs.json'), runs[:500])
+    runs.insert(0, dict(t=now.isoformat(timespec='minutes'), sec=live['run_sec'], health=health, ok=sum(s['ok'] for s in status), total=len(status),
+                        v={c: verdict[c]['code'] for c in E.CASE_KEYS}, hs=cur_row.get('hs'), ws=cur_row.get('ws'), warn=warn.get('active'), sts=len(pairs_now)))
+    jsave(os.path.join(ARC, 'runs.json'), runs[:2000])
     print(json.dumps(dict(t=live['generated'], health=health, sec=live['run_sec'], ok=f"{sum(s['ok'] for s in status)}/{len(status)}",
-                          now={c: verdict[c]['code'] for c in ('b_0.65', 'p_0.4')}, factor=fac, nfac=nfac, ships=len(ships), occ={k: len(v) for k, v in occ.items()}), ensure_ascii=False))
+                          now=verdict[ck]['code'], corr=[corr['method'], round(corr['f'], 3)], q95=q95, ens=bool(ens_out), sts=len(pairs_now),
+                          win=first_win, p6=p6, alerts=len(new_alerts)), ensure_ascii=False))
+    return live
 
 
 if __name__ == '__main__':

@@ -1,8 +1,10 @@
 name: B-STATION 운영 주기 실행
 
+# 5분 주기 운영: 한 번 실행에 55분 동안 5분마다 판정(루프) → 끝나면 다음 실행을 스스로 시작(연쇄).
+# GitHub 예약(cron)은 늦거나 빠질 수 있어 연쇄를 주로 쓰고, 매시 예약은 연쇄가 끊겼을 때 되살리는 예비용이다.
 on:
   schedule:
-    - cron: '7,37 * * * *'        # 30분마다(정시 혼잡 회피)
+    - cron: '23 * * * *'
   workflow_dispatch:
   push:
     branches: [main]
@@ -12,54 +14,47 @@ permissions:
   contents: write
   pages: write
   id-token: write
+  actions: write
 
 concurrency:
   group: bstation-ops
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 75
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+      KMA_APIHUB_KEY: ${{ secrets.KMA_APIHUB_KEY }}
+      NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: pip install numpy==2.1.3
-      - name: 수집·판정
-        env:
-          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
-          KMA_APIHUB_KEY: ${{ secrets.KMA_APIHUB_KEY }}
+      - name: 첫 판정
         run: python3 pipeline/run.py
-      - name: 기록 보관(아카이브만 커밋)
-        run: |
-          git config user.name "B-STATION"
-          git config user.email "bstation-ops@users.noreply.github.com"
-          git add ops/data/archive
-          git status --short ops/data/archive
-          if ! git diff --cached --quiet; then
-            git commit -m "운영 기록 $(TZ=Asia/Seoul date +%Y-%m-%dT%H:%M)"
-            ok=0
-            for i in 1 2 3; do
-              if git push origin HEAD:main; then ok=1; break; fi
-              git fetch origin main && git rebase -X theirs origin/main || git rebase --abort
-              sleep 5
-            done
-            [ "$ok" = 1 ] || { echo "::error::운영 기록 푸시 실패"; exit 1; }
-          else
-            echo "기록 변경 없음"
-          fi
       - name: 게시 파일 준비
         run: |
           mkdir -p _site
           cp -r index.html README.md .nojekyll ops _site/ 2>/dev/null || true
+          rm -rf _site/ops/data/cache
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
       - id: deploy
         uses: actions/deploy-pages@v4
+      - name: 5분 주기 판정(55분)
+        run: python3 pipeline/loop.py --minutes 52 --every 5 --publish
+      - name: 다음 실행 시작(연쇄)
+        if: always() && github.ref == 'refs/heads/main'
+        run: |
+          curl -sS -X POST -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/ops.yml/dispatches" -d '{"ref":"main"}'

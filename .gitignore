@@ -2,3 +2,4 @@ __pycache__/
 *.pyc
 *.tmp
 ops/data/live.json
+ops/data/cache/
