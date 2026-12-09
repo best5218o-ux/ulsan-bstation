@@ -81,7 +81,7 @@ if __name__ == '__main__':
     elif len(sys.argv) > 1 and sys.argv[1] == 'all':       # 실행기용: 다 받을 때까지(진전 없으면 중단)
         prev = None
         for _ in range(30):
-            left = collect(budget_s=300, workers=6)
+            left = collect(budget_s=300, workers=10)
             if left == 0 or left == prev:
                 break
             prev = left

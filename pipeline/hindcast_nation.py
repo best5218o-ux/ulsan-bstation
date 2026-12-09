@@ -27,11 +27,15 @@ def sfx(l):
     return '' if l == 0 else f'_previous_day{l}'
 
 
-def main(min_cov=0.5, days=92, batch=10):
+def main(min_cov=0.5, days=92, batch=10, max_st=40):
     ob = json.load(open(OBS))
     T = ob['time']
     cov = lambda d, s: np.mean([v is not None for v in d.get(s, [])]) if s in d else 0  # noqa: E731
-    sts = [s for s in ob['meta'] if max(cov(ob['hs'], s), cov(ob['ws'], s)) >= min_cov and ob['meta'][s]['lat']]
+    cand = [s for s in ob['meta'] if max(cov(ob['hs'], s), cov(ob['ws'], s)) >= min_cov and ob['meta'][s]['lat']]
+    # Open-Meteo 하루 한도(약 1만 호출 환산) 안에 들도록 자료가 많은 지점 max_st 곳(울산 두 지점은 반드시 포함)
+    cand.sort(key=lambda s: -(cov(ob['hs'], s) + cov(ob['ws'], s)))
+    must = [s for s in ('22483', '695851') if s in ob['meta']]
+    sts = must + [s for s in cand if s not in must][:max_st - len(must)]
     print('지점', len(sts))
     nT = len(T); idx = {t: i for i, t in enumerate(T)}
     W = np.full((len(sts), len(WIND_MODELS), 6, nT), np.nan, np.float32)
