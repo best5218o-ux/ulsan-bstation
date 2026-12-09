@@ -361,7 +361,7 @@ function renderSTS(){const T=D.sts||{};const sm=T.summary||{};let h='';
   h+=sm.n?`<div class="note">완료 ${sm.n}건: 작업 중 최대 풍속 90% 분위 ${sm.ws_p90}m/s, 최대 파고 90% 분위 ${sm.hs_p90}m, 소요 중앙값 ${sm.hours_med}h — 이 값이 쌓이면 「울산에서 실제로 작업한 한계」가 됩니다.</div>`:'<div class="note">사건이 쌓이면 실제 작업 한계(풍속·파고 분위수)를 자동으로 계산합니다. 가상 자료는 쓰지 않습니다.</div>';
   const Hs=T.history||{},hs=Hs.summary;if(hs&&hs.n){
     h+=`<div class="sm" style="margin-top:10px"><b>실제 작업 이력으로 검증</b> <span class="mu">— 울산항만공사 관제 기록(선박운항정보)에서 급유선 ${Hs.n_sup}척을 찾아, E1~E3 정박지 체류(투묘→양묘)를 실제 STS 작업으로 보고 같은 시각 실측과 대조 · ${hs.period[0].slice(0,10)}~${hs.period[1].slice(0,10)}</span></div>
-    <table><tr><th>작업</th><th>시작 시 풍속(중앙/90%/최대)</th><th>작업 중 최대 풍속(90%/최대)</th><th>시작 시 파고(간절곶)</th><th>B-STATION 기준 허용</th><th>일본 5m/s 기준 허용</th></tr>
+    <table><tr><th>작업</th><th>시작 시 풍속 · 항내(중앙/90%/최대)</th><th>작업 중 최대 풍속 · 항내(90%/최대)</th><th>시작 시 파고(간절곶)</th><th>주간 8·야간 5m/s로 허용(항내)</th><th>일본 5m/s로 허용(항내)</th></tr>
     <tr><td>${hs.n}건 · ${hs.hours}h</td><td>${hs.ws_start_q.p50} / ${hs.ws_start_q.p90} / ${hs.ws_start_q.max} m/s</td><td>${hs.ws_max_q.p90} / ${hs.ws_max_q.max} m/s</td><td>중앙 ${hs.hs_start_q.p50}m · 최대 ${hs.hs_start_q.max}m</td><td>${hs.start_ok_bstation}/${hs.n}</td><td>${hs.start_ok_japan}/${hs.n}</td></tr></table>
     <div class="note">읽는 법: 지금 쓰는 항내 조위관측소 바람으로 보면 작업 중 8m/s를 넘긴 작업은 ${hs.har_max_gt?hs.har_max_gt['8']:hs.with_over8}건이지만, 같은 시각 외해 부이(22189)로 보면 ${hs.off_max_gt?`8m/s 초과 ${hs.off_max_gt['8']}건·10m/s 초과 ${hs.off_max_gt['10']}건·12m/s 초과 ${hs.off_max_gt['12']}건`:'—'}입니다. 정박지 바람은 둘 사이 어딘가 — 아무도 잰 적이 없습니다. 파고는 ${hs.with_overhs}건이 작업 중 1.0m(간절곶)를 넘었습니다. B-STATION은 새 기준을 만들지 않고, 사업자가 승인받은 자기 중지 기준을 정박지 실측으로 지키게 합니다.</div>`}
   $('stsbox').innerHTML=h}
