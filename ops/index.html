@@ -474,11 +474,11 @@ function hourState(S,k,ws,hs,P,c){const h=S.hours[k],L=S.limits;if(ws==null||hs=
   const hd=h.hs>0?hs/h.hs:1,mo=h.mo[c];
   if(h.warn||ws>=L.storm_ws||hs>=L.storm_hs)return'N';
   const c1=ws<=P.wsn&&hs<=P.hs;
-  const c2=P.rule=='jp12'&&ws<=L.unb_ws&&hs<=L.unb_hs&&mo&&mo[0]*hd<=L.surge*P.mo&&mo[1]*hd<=L.sway*P.mo;
+  const c2=P.rule=='jp12'&&P.meas&&ws<=L.unb_ws&&hs<=L.unb_hs&&mo&&mo[0]*hd<=L.surge*P.mo&&mo[1]*hd<=L.sway*P.mo;
   if(!(c1||c2))return'N';
   const hr=+h.t.slice(11,13),day=hr>=L.day[0]&&hr<L.day[1];
   const contact=day?P.wsc:Math.min(P.wsc,L.ws_contact);
-  if(h.soft||ws>contact||hs>=1.0||(!c1&&!P.meas))return'C';return'G'}
+  if(h.soft||ws>contact||hs>=1.0)return'C';return'G'}
 function simulate(S,P,start,N,seed){const R=rng(seed),res=S.resid.length?S.resid:[0],out={ok:0,n:0,abort:new Array(P.dur).fill(0),nostart:0};
   for(let i=0;i<N;i++){const m=Math.floor(R()*51),r=res[Math.floor(R()*res.length)];let ok=true,bad=-1;
     for(let j=0;j<P.dur;j++){const k=start+j;if(k>=S.hours.length){ok=false;bad=-2;break}const h=S.hours[k];
@@ -516,7 +516,7 @@ function simRun(){const S=D.sim;if(!S)return;const P=simParams();const t0=perfor
    <div class="sm mu" style="margin-top:10px">작업 중 중단 시점 분포(시작 후 시간)</div><svg viewBox="0 0 300 56" style="width:100%;max-width:520px;height:70px">${bars}<line x1="0" y1="52" x2="300" y2="52" stroke="var(--ln)"/></svg>
    <div class="sm mu" style="margin-top:6px">시작 시각별 완료 확률(7일, 표본 300) — 지금 조건 그대로 시작했을 때</div>
    <div class="strip">${strip.map((v,k)=>`<span style="background:${col(v)}" title="${S.hours[k].t.slice(5,13).replace('T',' ')}시 ${v==null?'—':Math.round(v*100)+'%'}"${k==P.start?' class="now"':''}></span>`).join('')}</div>
-   <div class="note">방법: ECMWF 앙상블 51개 구성원의 풍속 × 간절곶 실측으로 배운 파고 오차 분포(200분위)를 표본마다 뽑아 시간별로 같은 판정 규칙(특보·풍랑주의보 기준, 이송 한계 ① 풍속·파고 또는 ② 선종별 매니폴드 상대동요, 접현 풍속, 시정)을 적용합니다. ②를 모델 추정으로만 계산할 때는 진행 중 이송만 잇고 신규 접현은 열지 않습니다. 변위는 결정론 변위를 파고 비율로 늘린 근사입니다. DNV α 방식은 DNV(2011) 예보 B급 α(파고 ${S.dnv.a_hs}, 바람 ${S.dnv.a_ws}, ${S.dnv.src.split('—')[1]||''})로 한도를 낮춘 뒤 단일 예보로 판단하는 업계 표준 절차입니다. 이 시뮬레이터는 그 표준을 표본 기반 실패확률(Gintautas·Sørensen 2017, JMSE)로 확장한 것입니다.</div>`;
+   <div class="note">방법: ECMWF 앙상블 51개 구성원의 풍속 × 간절곶 실측으로 배운 파고 오차 분포(200분위)를 표본마다 뽑아 시간별로 같은 판정 규칙(특보·풍랑주의보 기준, 이송 한계 ① 풍속·파고 또는 ② 선종별 매니폴드 상대동요, 접현 풍속, 시정)을 적용합니다. ②는 실측이 있을 때만 씁니다(「② 실측 있음」을 켜면 키트 실측이 모델 값과 같다고 가정한 「만약」 결과). 변위는 결정론 변위를 파고 비율로 늘린 근사입니다. DNV α 방식은 DNV(2011) 예보 B급 α(파고 ${S.dnv.a_hs}, 바람 ${S.dnv.a_ws}, ${S.dnv.src.split('—')[1]||''})로 한도를 낮춘 뒤 단일 예보로 판단하는 업계 표준 절차입니다. 이 시뮬레이터는 그 표준을 표본 기반 실패확률(Gintautas·Sørensen 2017, JMSE)로 확장한 것입니다.</div>`;
 }
 function renderVer(){const V=D.verification||{};const w=V.ecmwf_wind||{};let h='<div class="sm mu">ECMWF 바람 예보 vs 울산 조위관측소(항내) 실측(최근 30일) — 항내라 바람이 약하게 잡힘, 참고용</div><table><tr><th>선행</th><th>시간수</th><th>편차</th><th>MAE</th><th>RMSE</th><th>5m/s 판정 일치</th></tr>';
   for(const[k,v]of Object.entries(w))h+=v.n>=6?`<tr><td>${k}</td><td>${v.n}</td><td>${v.bias>0?'+':''}${v.bias}</td><td>${v.mae}</td><td>${v.rmse}</td><td>${Math.round(v.agree*100)}%</td></tr>`:'';
