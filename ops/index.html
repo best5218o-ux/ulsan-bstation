@@ -240,7 +240,7 @@ function renderNow(){
   h+=cell('풍속',f1(row.ws)+' m/s',(dirTxt(row.wd)||'')+' · '+(D.obs_used.ws?'실측 반영':row.wsrc),row.ws>th.ws_cont?'bad':row.ws>th.ws_night?'warnc':'okc');
   h+=cell('유의파고',f1(row.hs)+' m',D.obs_used.hs?'간절곶 실측':'보정 모델',row.hs>th.hs?'bad':'okc');
   h+=cell('파주기 · 파향',f1(row.tm)+' s',dirTxt(row.wdir)+'에서');
-  h+=cell('시정',row.vis==null?'—':(row.vis>=10000?'10km+':Math.round(row.vis)+' m'),'Open-Meteo 예보',row.vis!=null&&row.vis<th.vis?'bad':'');
+  h+=cell('시정',row.vis==null?'—':(row.vis>=10000?'10km+':Math.round(row.vis)+' m'),(D.obs_used&&D.obs_used.vis)?'실측(울산 지상관측·500m 격자)':'예보(Open-Meteo·기상청 파랑모델)',row.vis!=null&&row.vis<th.vis?'bad':'');
   h+=cell('조류 예보(최대)',row.cur==null?'—':(row.cur/51.44).toFixed(1)+' kn',row.cur==null?'':Math.round(row.cur)+' cm/s · '+(row.curd||'')+' · 참고');
   if(row.cur_obs)h+=cell('해류 실측(HF 레이더)',(row.cur_obs.v/51.44).toFixed(2)+' kn',Math.round(row.cur_obs.v)+' cm/s · '+dirTxt(row.cur_obs.dir)+'쪽 · '+row.cur_obs.t.slice(11,16)+' · '+row.cur_obs.km+'km');
   if(mo){h+=`<div><div class="k">매니폴드 변위 앞뒤</div><div class="v">${mo[0].toFixed(2)} m</div><div class="s">허용 ${th.surge} m</div>${g(mo[0],th.surge)}</div>`;
