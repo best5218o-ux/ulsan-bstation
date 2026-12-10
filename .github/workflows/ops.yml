@@ -51,10 +51,15 @@ jobs:
           git fetch -q --depth 1 origin model && git show origin/model:nation_models.pkl.gz | gunzip > ops/data/train/nation_models.pkl && ls -la ops/data/train/nation_models.pkl
       - name: 첫 판정
         run: python3 pipeline/run.py
+      - name: B-SLOT 실시간 판(특보·부이·재항 선박)
+        continue-on-error: true
+        timeout-minutes: 10
+        run: python3 pipeline/slot_live.py
       - name: 게시 파일 준비
         run: |
           mkdir -p _site
           cp -r index.html README.md .nojekyll ops _site/ 2>/dev/null || true
+          cp -r ops/slot _site/slot 2>/dev/null || true
           rm -rf _site/ops/data/cache
       - uses: actions/configure-pages@v5
         continue-on-error: true
