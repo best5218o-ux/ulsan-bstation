@@ -70,6 +70,13 @@ jobs:
       - id: deploy
         continue-on-error: true   # Pages 일시 오류로 5분 주기 판정이 멈추지 않게
         uses: actions/deploy-pages@v4
+      - name: 게시 재시도(artifact 메타데이터 지연 대비)
+        if: steps.deploy.outcome == 'failure'
+        run: sleep 20
+      - id: deploy2
+        if: steps.deploy.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
       - name: 5분 주기 판정(55분)
         run: python3 pipeline/loop.py --minutes 52 --every 5 --publish
       - name: 다음 실행 시작(연쇄)
