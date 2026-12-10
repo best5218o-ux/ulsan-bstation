@@ -76,7 +76,7 @@ footer{max-width:1180px;margin:10px auto 30px;padding:0 16px;color:var(--sub);fo
       <label>특보 남은 시간(h) <span class="muted" id="warnHint"></span></label>
       <input id="wrem" type="number" min="0" step="1" value="0">
       <div class="row">
-        <div><label>현장 풍속(m/s)</label><input id="ws" type="number" min="0" step="0.5" value="6"></div>
+        <div><label>풍속(m/s) <span class="muted">기본=외해 부이</span></label><input id="ws" type="number" min="0" step="0.5" value="6"></div>
         <div><label>돌풍(m/s)</label><input id="gust" type="number" min="0" step="0.5" value="9"></div>
         <div><label>다음 접안(h 후)</label><input id="nxt" type="number" min="0" step="0.5" placeholder="모름"></div>
       </div>
@@ -163,7 +163,8 @@ function run(){
     if(nxt!=null&&nxt<ext+0.5){ok='no';why+=` · 다음 선박 접안 ${nxt}h 후 — 연장 불가`}else if(nxt==null&&ext>0)why+=' · 다음 접안 예정은 선석운영회의 배정표로 확인';
     if(berth.cls=='조건부')why+=' · 위험물 선석: 인접 이격·ESD·운영사 동의·해수청 자체안전관리계획 확인';
     if(berth.owner=='민유')why+=' · 전용부두(제9조) — 전용사용자 동의';
-    if(eco&&fuel!='LNG')why+=' · 메탄올·암모니아: 연료별 조건표(독성·인화) 적용';
+    if(fuel=='MeOH')why+=' · 메탄올: 인화·독성 조건표 적용';
+    if(fuel=='NH3'){ok='no';why+=' · 암모니아: 하역 중 동시작업은 공사 계획상 2029 실증 전 「불가」 — 정박지·방파제 안 STS로';}
     if(eco&&fuel=='LNG')why+=' · LNG: 2026.2 자동차부두 하역 중 공급(1,375t·10h) 선례 조건';
     if(fuel=='oil')why+=' · 접안료 70% 감면은 황 0.1% 미만 연료유만';
     if(!windOK&&ok!='no'){ok='no';why=`기상 한계 초과 — ${windWhy} · 세칙: 기상으로 사고 예상 시 급유 중단`}
@@ -181,13 +182,14 @@ function run(){
   else{const lo=s.move_lo*(dir=='통과'?0.9:1),hi=s.move_hi;let ok=waitCost>hi?'ok':(waitCost>lo?'cond':'no');if(ok!='no'&&free.cls!='가')ok='cond';
     T.push({n:3,ok,t:'방파제 안 계류 슬롯',why:`${free.fac} (${free.cargo} · 지금 ${free.now?free.now+'척':'빔'} · 2025 점유 ${free.occ}%) · 도선·예선·줄잡이 ${man(lo)}~${man(hi)} vs 대기 ${man(waitCost)}`+(s.ship.startsWith('소형')?'':' · 3만GT↑ 제5항로 통과 시 예선 추가(세칙) 별도')+(dir=='통과'?' · 통과선박 유휴부두 12h 이내 접안·정박료 100% 면제(2008~)':'')+(free.cls!='가'?' · 액체화학 부두: 운영사 동의·안전장비(운영규정 제12조②)':''),c:(lo+hi)/2,cl:lo,ch:hi,slot:free.fac})}
   // 4단 대기
-  T.push({n:4,ok:'ok',t:'대기 후 정박지 급유',why:warn?(inWait?`입항 대기 중앙 ${medWait}h를 빼고 ${waitH}h 추가 대기 × 시간당 ${man(s.wait_h)}`:`특보 해제까지 ${wrem}h 대기 × 시간당 ${man(s.wait_h)}`):'대기 불필요',c:waitCost,cl:waitCost,ch:waitCost});
+  const t2c=(T[1]&&T[1].c!=null)?T[1].c:0;
+  T.push({n:4,ok:warn?'ok':'skip',t:'대기 후 정박지 급유',why:warn?(inWait?`입항 대기 중앙 ${medWait}h를 빼고 ${waitH}h 추가 대기 × 시간당 ${man(s.wait_h)}`:`특보 해제까지 ${wrem}h 대기 × 시간당 ${man(s.wait_h)}`):'특보 없음 — 대기할 이유 없음',c:warn?waitCost:null,cl:waitCost,ch:waitCost});
   // 추천: 1→3단 순서로 첫 「가능」, 없으면 첫 「조건부」(단, 조건부가 4단보다 비쌀 때는 4단), 그래도 없으면 4단
-  const t4=T[3];let best=T.slice(0,3).find(t=>(t.ok=='ok'||t.ok=='cond')&&(t.c==null||t.c<=t4.c))||t4;
-  const alt=best.ok=='cond'?(T.slice(best.n,3).find(t=>(t.ok=='ok'||t.ok=='cond')&&(t.c==null||t.c<=t4.c))||t4):null;
+  const t4=T[3];const cap=warn?t4.c:Infinity;let best=T.slice(0,3).find(t=>(t.ok=='ok'||t.ok=='cond')&&(t.c==null||t.c<=cap))||t4;
+  const alt=best.ok=='cond'?(T.slice(best.n,3).find(t=>(t.ok=='ok'||t.ok=='cond')&&(t.c==null||t.c<=cap))||t4):null;
   const lab={ok:['가능','p-ok'],cond:['조건부','p-warn'],no:['불가','p-no'],skip:['해당 없음','p-sub']};
   $('#tiers').innerHTML=T.map(t=>`<div class="tier ${t===best?'best':''}"><div class="num">${t.n}</div><div><b>${t.t}</b> <span class="pill ${lab[t.ok][1]}">${lab[t.ok][0]}</span><div class="why">${t.why}</div></div><div class="cost">${t.c==null?'—':(t.cl!=t.ch?man(t.cl)+'~'+man(t.ch):man(t.c))}</div></div>`).join('');
-  const save=best.n!=4&&best.c!=null?t4.c-best.c:0;
+  const save=warn&&best.n!=4&&best.c!=null?t4.c-best.c:0;
   $('#rec').innerHTML=`<div class="muted" style="color:#cfe0ee">추천 ${best.n}단${best.ok=='cond'?' (조건부 — 확인 후 확정)':''}</div><div class="big">${best.t}${best.slot?' — '+best.slot:(best.n==1?' — '+loc:'')}</div><div style="margin-top:4px">추가 비용 ${best.c==null?'—':man(best.c)}${warn&&save>0?` · 특보 대기 대비 ${man(save)} 절감`:''}${alt?` · 조건 불충족 시 → ${alt.n}단 ${alt.t}${alt.slot?' '+alt.slot:''}`:''}</div>`;
   $('#notice').textContent=`[B-SLOT 급유 위치 배정 통지] ${kst(new Date())} (한국시간)
 선박: ${s.ship} / ${dir} / 연료 ${$('#fuel').selectedOptions[0].text}
