@@ -81,7 +81,7 @@ footer{max-width:1180px;margin:10px auto 30px;padding:0 16px;color:var(--sub);fo
     <div>
       <div id="rec" class="rec">왼쪽에 신청을 넣으면 1~4단을 차례로 따져 가장 싼 자리를 고릅니다.</div>
       <div id="tiers"></div>
-      <div class="card" id="noticeCard" style="display:none"><h3>배정 통지문(신청인·급유업자·부두운영사 동시 통지 — 조문안 제○조의2 ②)</h3><pre class="notice" id="notice"></pre></div>
+      <div class="card" id="noticeCard" style="display:none"><h3>배정 통지문(신청인·급유업자·부두운영사 동시 통지 — 조문안 제10조의2 ②)</h3><pre class="notice" id="notice"></pre></div>
     </div>
   </section>
 
@@ -176,7 +176,7 @@ function run(){
   const alt=T.find(t=>t.n==4).c, save=best&&best.c!=null&&best.n!=4?alt-best.c:0;
   $('#rec').innerHTML=`<div class="muted" style="color:#cfe0ee">추천 ${best.n}단</div><div class="big">${best.t}${best.slot?' — '+best.slot:(best.n==1?' — '+loc:'')}</div><div style="margin-top:4px">추가 비용 ${best.c==null?'—':man(best.c)}${warn&&save>0?` · 특보 대기 대비 ${man(save)} 절감`:''}</div>`;
   const now=new Date(), d=now.toISOString().slice(0,16).replace('T',' ');
-  $('#notice').textContent=`[B-SLOT 급유 위치 배정 통지] ${d}\n선박: ${s.ship} / ${dir} / 연료 ${$('#fuel').selectedOptions[0].text}\n배정: ${best.n}단 ${best.t}${best.slot?' — '+best.slot:(best.n==1?' — '+loc:'')}\n사유: ${best.why}\n${T.filter(t=>t!==best&&t.n<best.n).map(t=>`- ${t.n}단 ${t.t} 제외: ${t.why.split(' · ')[0]}`).join('\n')}\n이의: 통지 후 1일 이내(조문안 제○조의3 ③) · 배정은 급유업자와 관계없이 같은 규칙(제○조의3 ①)`;
+  $('#notice').textContent=`[B-SLOT 급유 위치 배정 통지] ${d}\n선박: ${s.ship} / ${dir} / 연료 ${$('#fuel').selectedOptions[0].text}\n배정: ${best.n}단 ${best.t}${best.slot?' — '+best.slot:(best.n==1?' — '+loc:'')}\n사유: ${best.why}\n${T.filter(t=>t!==best&&t.n<best.n).map(t=>`- ${t.n}단 ${t.t} 제외: ${t.why.split(' · ')[0]}`).join('\n')}\n이의: 통지 후 1일 이내(조문안 제10조의3 ③) · 배정은 급유업자와 관계없이 같은 규칙(제10조의3 ①)`;
   $('#noticeCard').style.display='block';
 }
 function berthTable(){
