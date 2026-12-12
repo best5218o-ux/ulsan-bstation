@@ -120,7 +120,7 @@ async function load(){
   init();
 }
 function init(){
-  $('#ver').textContent='판 v6 2026-12-12 · 고정 자료 '+B.built+(L?' · 실시간 '+L.updated.replace('T',' ').slice(0,16):'');
+  $('#ver').textContent='판 v7 2026-12-12 · 고정 자료 '+B.built+(L?' · 실시간 '+L.updated.replace('T',' ').slice(0,16):'');
   B.ships.forEach((s,i)=>$('#ship').insertAdjacentHTML('beforeend',`<option value="${i}">${s.ship}</option>`));
   $('#loc').insertAdjacentHTML('beforeend','<option value="__anch">정박지(E1~E3·M)</option>');
   const zs=[...new Set(B.berths.map(b=>b.zone))];
@@ -178,7 +178,7 @@ function run(){
   else if(warn)T.push({n:2,ok:'no',t:'정박지 STS',why:`풍랑주의보 이상 발효 — 운영세칙: 정박지 급유 금지 (남은 ${wrem}h) · 정박지 사용 제한은 해상교통관제센터(운영규정 제10조⑤)`,c:null});
   else{const c=dir=='출항'&&berth?s.wait_h*3:0;T.push({n:2,ok:'ok',t:'정박지 STS',why:dir=='출항'&&berth?'특보 없음 · 이안→투묘→급유→양묘 1회 주기(이동·대기 약 3h)가 더 생김':'특보 없음 · 입항 대기 중 — 기다리는 시간에 급유',c,cl:c,ch:c})}
   // 3단 방파제 안 슬롯 — 건화물(가) 슬롯 우선, 액체화학 T/S는 조건부
-  const slots=B.berths.filter(b=>b.slot).map(b=>({...b,now:occNow(b.fac),st:staleNow(b.fac),bad:fits(s,b)})).sort((a,b)=>a.now-b.now||a.st-b.st||((b.cls=='가')-(a.cls=='가'))||b.g12-a.g12);
+  const slots=B.berths.filter(b=>b.slot).map(b=>({...b,now:occNow(b.fac),st:staleNow(b.fac),bad:fits(s,b)})).sort((a,b)=>a.now-b.now||a.st-b.st||((b.cls=='가')-(a.cls=='가'))||((/컨테이너/.test(a.fac))-(/컨테이너/.test(b.fac)))||b.g12-a.g12);
   const fitGa=slots.filter(b=>b.cls=='가'&&!b.bad.length), fitCond=slots.filter(b=>b.cls=='조건부'&&!b.bad.length);
   const free=fitGa.find(b=>b.now==0&&!b.st)||fitCond.find(b=>b.now==0&&!b.st)||fitGa.find(b=>b.now==0)||fitCond.find(b=>b.now==0)||null;
   const waitH=Math.max(0,(warn?wrem:0)-inWait), waitCost=s.wait_h*waitH;
