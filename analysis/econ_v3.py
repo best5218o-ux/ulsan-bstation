@@ -54,16 +54,18 @@ M['wind_ok_berth_buoy_pt'] = round(sum(_bw_b.get(t, False) for t in _ts) / len(_
 M['wind_ok_move_buoy_pt'] = round(sum(_bw_b.get(t, False) and _mv.get(t, False) for t in _ts) / len(_ts), 3)
 # 급유가 출항을 묶은 비율·시간(analysis/final/anch_time.py, berth_simops.py — 급유선·화물선 운항정보 짝짓기)
 BIND = json.load(open('analysis/final/anch_time.json')); SIM = json.load(open('analysis/final/berth_simops.json'))
-M['p_bind'] = BIND['p_bind']                 # 급유선이 떠나고 2h 안에 본선도 출항한 비율(짝 161건, 화물선 64척)
-M['p_bind_lo'] = BIND['p_bind_two']          # 도착 쪽 조건(본선 투묘 뒤 2h 안 급유선 도착)까지 건 정의
-M['p_bind_alt'] = BIND['p_bind_ci'][1]       # 묶음 부트스트랩 95% 상한
-M['p_bind_ci'] = BIND['p_bind_ci']; M['p_bind_two_ci'] = BIND['p_bind_two_ci']
+M['p_bind_raw'] = BIND['p_bind']; M['p_bind_raw_ci'] = BIND['p_bind_ci']   # 짝 161건 그대로(국적 소형 쪽 치우침)
+M['p_bind'] = BIND['p_bind_strat']           # 크기 층별 비율을 출항 급유 신청 GT 분포로 가중 — 편익 계산은 이 값
+M['p_bind_by_band'] = BIND['p_bind_by_band']; M['pop_share_band'] = BIND['pop_share_band']
+M['p_bind_lo'] = BIND['p_bind_strat_ci'][0]   # 층별 부트스트랩 95% 하한
+M['p_bind_alt'] = BIND['p_bind_strat_ci'][1]  # 층별 부트스트랩 95% 상한
+M['p_bind_ci'] = BIND['p_bind_strat_ci']; M['p_bind_two_ci'] = BIND['p_bind_two_ci']
 _bp = BIND['bound_prev_berth']; _bn = sum(_bp.values())
 M['bound_ga'] = round(_bp.get('가', 0) / _bn, 3); M['bound_cond'] = round(_bp.get('조건부', 0) / _bn, 3); M['bound_n'] = _bn   # 급유로 들른 배의 직전 선석 구성
 M['simops_share'] = 0.15   # 하역 중 종료 비율 — 운항정보 시각으로는 잴 수 없음(급유선 모항·적하 터미널 섞임, 시각 역전) → 가정, 시범 KPI
 # 모수: 15132700은 「벙커링정박지 신청현황」 — 모든 건이 이미 정박지 급유. 최근 연도 규모는 배정현황(15121255) 2025년 출항 배정으로
 import csv as _csv
-_as = [x for x in _csv.DictReader(open('data/15121255.csv', encoding='utf-8-sig')) if x['예정시작일'][:4] == '2025']
+_as = list({tuple(x.items()): x for x in _csv.DictReader(open('data/15121255.csv', encoding='utf-8-sig')) if x['예정시작일'][:4] == '2025'}.values())   # 모든 칸이 같은 행은 한 번만 — 중복 제거 뒤 연도별 건수가 신청현황(15132700)과 맞는다(2022 1,365 vs 1,393 · 2023 1,237 vs 1,287)
 _last = max(x['예정시작일'] for x in _as); _months = int(_last[5:7]) - 1 + int(_last[8:10]) / 31
 M['anch_out_2025'] = sum(1 for x in _as if x['입항구분명'] == '출항'); M['anch_out_2025_months'] = round(_months, 2)
 M['anch_out_per_yr'] = round(M['anch_out_2025'] * 12 / _months)   # 지금 선석 급유 중 이안 1h 전 이상 먼저 끝난 비율(하역 중 종료, 하한)
@@ -71,8 +73,13 @@ R = json.load(open('analysis/slot/replay.json'))
 YEARS_DATA = 2.67          # 신청 자료 2022.1~2024.8 (32개월)
 H = dict(small=0.605, mr=1.292, pctc=4.032)   # 백만원/h (cost_table)
 MOVE = dict(small=(5.55, 7.48), mr=(8.71, 11.27), pctc=(12.69, 18.03))   # cost_table v4(남신항 도선 구간 + 3만GT↑ 예선 1척 추가, 운영세칙 제38조의2)
+H_BAND = dict(mid=0.62, large=1.911)   # 출항 신청 GT를 대표선 3종 선비에 선형 보간한 층 평균(GT 3천~1.5만 / 1.5만 이상)
+_wb = {b: M['pop_share_band'][b] * M['p_bind_by_band'][b] / M['p_bind'] for b in ('small', 'mid', 'large')}
+M['bound_band_w'] = {b: round(v, 3) for b, v in _wb.items()}   # 급유로 들른 배의 크기 구성(층 가중)
+def hourly_b(g): return _wb['small'] * g['h_small'] + _wb['mid'] * H_BAND['mid'] + _wb['large'] * H_BAND['large']
 hourly_out = 1.005         # 출항 신청 3,406건 GT를 대표선 3종 선비(소형 0.605·MR 1.292·PCTC 4.032)에 선형 보간한 평균(백만원/h)
 S = {  # 보수 / 중앙 / 적극
+    'h_small': (0.15, 0.2, 0.3),   # GT 3천 미만 내항 소형선 시간당 선비(백만원) — 공표 자료 없음, 가정
     'share_pub': (M['share_ga'], M['share_ga'], M['share_ga']),                 # 가 선석 체류 비중(실측 24.1%)
     'q_cond': tuple(round(q * (1 - M['sk_share_cond']), 3) for q in (0.3, 0.5, 0.6)),   # SK 조건부 체류는 부선 급유 금지 → 0
     'adopt': (0.6, 0.8, 1.0),                       # 대상 선박 중 실제로 선석 급유로 옮기는 비율(2년차부터, 1년차는 절반)                      # 조건부(위험물) 선석에서 동시작업 조건을 충족할 비율 — 시범에서 실측
@@ -87,11 +94,14 @@ S = {  # 보수 / 중앙 / 적극
     'wind_ok_berth': (M['wind_ok_berth_buoy'], round((M['wind_ok_berth_buoy'] + M['wind_ok_berth_buoy_pt']) / 2, 3), M['wind_ok_berth_buoy_pt']),   # ①단(제 선석): 공고 붙임4 기준 부이 22189 — 6h 연속~시점 비율
     'wind_ok': (M['wind_ok_move_buoy'], round((M['wind_ok_move_buoy'] + M['wind_ok_move_buoy_pt']) / 2, 3), M['wind_ok_move_buoy_pt']),  # ③단: 이동(풍랑주의보 기준 미만)+선석 급유 바람, 부이 22189
     'warn_rem': (8.0, 15.0, 23.0),
+    'eco_shift': (0.1, 0.25, 0.5),   # 친환경 급유 중 B-SLOT 사전 배정으로 「따로 급유(선석 연장·T/S STS)」에서 「하역 중 동시작업」으로 바뀌는 몫 — 가정, 시범 KPI
+    'eco_saved': (3.92, 6.0, 10.0),  # 동시작업이면 줄어드는 시간 = min(급유 약 10h(2026.2·2026.8 선례), 자동차부두 하역 체류) — 2025 자동차부두 체류 1,802건 p25 3.9·중앙 6h
     'eco_2030': (15, 30, 60),                       # 2030 친환경 급유 건/년 (2026.1~10 실적 8건 → 연 약 10건)
     'eco_block': (0.087, 0.087, 0.087),             # 특보 시간 비중 760h/8760h(2025)
 }
 COST = dict(capex=315.1, risk_assess=158.5, om=315.1 * 0.15, staff=40)   # 부가세 포함 배정예산 기준
 YRS, r = 10, 0.045
+ECO_NOW = 8 * 12 / 10   # 2026.1~10 친환경 상업 급유 8건(공사 공모전 계획안) → 연 9.6건
 out = dict(measures=M, assume={k: v for k, v in S.items()}, cost=COST, scen={})
 mix = (580 * H['pctc'] + 1198 * H['mr']) / 1778; mv = (580 * (MOVE['pctc'][1] + 2.15) + 1198 * (MOVE['mr'][1] + 1.07)) / 1778   # ③단 접안료(12h) 포함
 om = COST['om'] + COST['staff']
@@ -106,19 +116,25 @@ def scen(g):
     elig_ext = M['bound_ga'] * g['p_free'] + M['bound_cond'] * g['q_cond'] * M['p_free_3h_cond'] * (g['p_free'] / M['p_free_3h_ga'])
     base = M['anch_out_per_yr'] * g['p_bind']   # 정박지 출항 급유 연 건수(2025 배정) × 급유 때문에 들른 몫
     b1_n = base * (g['s_simops'] * elig_sim + (1 - g['s_simops']) * elig_ext)
-    b1_h = base * (g['s_simops'] * elig_sim * g['saved_sim'] + (1 - g['s_simops']) * elig_ext * g['saved_ext']); b1 = b1_h * hourly_out
-    b2_n = R['warn_by_kind']['출항'] / YEARS_DATA * g['share_x_free'] * g['overlap'] * g['depart'] * g['wind_ok_berth'] * g['p_bind']; b2 = b2_n * g['warn_rem'] * hourly_out   # share_anch: 특보일에도 원래 선석에서 급유하던 배는 편익 없음
+    b1_h = base * (g['s_simops'] * elig_sim * g['saved_sim'] + (1 - g['s_simops']) * elig_ext * g['saved_ext']); b1 = b1_h * hourly_b(g)
+    b2_n = R['warn_by_kind']['출항'] / YEARS_DATA * g['share_x_free'] * g['overlap'] * g['depart'] * g['wind_ok_berth'] * g['p_bind']; b2 = b2_n * g['warn_rem'] * hourly_b(g)   # share_anch: 특보일에도 원래 선석에서 급유하던 배는 편익 없음
     b3 = R['warn_by_kind']['통과'] / YEARS_DATA * g['overlap'] * g['wind_ok'] * max(0.0, g['warn_rem'] * H['small'] - MOVE['small'][1])
     b4 = g['eco_2030'] * g['eco_block'] * g['wind_ok'] * max(0.0, g['warn_rem'] * mix - mv)
     ramp = lambda t: g['adopt'] * (0.5 if t == 1 else 1.0)
-    pvb = sum(((b1 + b2 + b3) * ramp(t) + b4 * min(1.0, (t - 1) / 3)) / (1 + r) ** t for t in range(1, YRS + 1))
+    eco_n = lambda t: ECO_NOW + (g['eco_2030'] - ECO_NOW) * min(1.0, (t - 1) / 3)   # 2027 연 약 10건 → 2030
+    b5u = g['eco_saved'] * H['pctc']                    # 동시작업으로 옮긴 친환경 급유 1건의 선비 절감(PCTC 시간당 4.03백만원)
+    b5 = lambda t: eco_n(t) * g['eco_shift'] * b5u
+    pv_b5 = sum(b5(t) / (1 + r) ** t for t in range(1, YRS + 1))
+    pvb = sum(((b1 + b2 + b3) * ramp(t) + b4 * min(1.0, (t - 1) / 3)) / (1 + r) ** t for t in range(1, YRS + 1)) + pv_b5
+    _ann = sum(1 / (1 + r) ** t for t in range(1, YRS + 1))
+    eco_be = max(0.0, (PVC_RULE - (pvb - pv_b5)) / (_ann * b5u))   # 규칙 단계 B/C ≥ 1에 필요한 「동시작업으로 옮긴 친환경 급유」 연 건수
     hours = b1_h + b2_n * g['warn_rem']; ad = g['adopt']
-    return dict(B1=round(b1), B1_ships=round(b1_n), B2=round(b2), B2_ships=round(b2_n), B3=round(b3), B4_2030=round(b4),
+    return dict(B1=round(b1), B1_ships=round(b1_n), B2=round(b2), B2_ships=round(b2_n), B3=round(b3), B4_2030=round(b4), B5_2030=round(b5(4)), B5_unit=round(b5u, 1), eco_shift_2030=round(eco_n(4) * g['eco_shift'], 1), eco_breakeven=round(eco_be, 1),
                 benefit_yr=round(b1 + b2 + b3 + b4), ship_h_yr=round(hours), ships_yr=round(b1_n + b2_n),
-                real_benefit_yr=round((b1 + b2 + b3) * ad + b4), real_ships_yr=round((b1_n + b2_n) * ad), real_ship_h_yr=round(hours * ad),
-                share_B1=round(b1 / (b1 + b2 + b3 + b4), 2), share_B3B4=round((b3 + b4) / (b1 + b2 + b3 + b4), 3),
+                real_benefit_yr=round((b1 + b2 + b3) * ad + b4 + b5(4)), real_ships_yr=round((b1_n + b2_n) * ad), real_ship_h_yr=round(hours * ad + eco_n(4) * g['eco_shift'] * g['eco_saved']), eco_ship_h_2030=round(eco_n(4) * g['eco_shift'] * g['eco_saved']),
+                share_B1=round(b1 * ad / (b1 * ad + b2 * ad + b3 * ad + b4 + b5(4)), 2), share_B5=round(b5(4) / (b1 * ad + b2 * ad + b3 * ad + b4 + b5(4)), 2), share_B3B4=round((b3 + b4) / (b1 + b2 + b3 + b4), 3),
                 pv_benefit=round(pvb), pv_cost=round(PVC), npv=round(pvb - PVC), bc=round(pvb / PVC, 2),
-                pv_cost_rule=round(PVC_RULE), npv_rule=round(pvb - PVC_RULE), bc_rule=round(pvb / PVC_RULE, 2))
+                pv_cost_rule=round(PVC_RULE), npv_rule=round(pvb - PVC_RULE), bc_rule=round(pvb / PVC_RULE, 2), bc_core=round((pvb - pv_b5) / PVC_RULE, 2), pv_b5=round(pv_b5))
 
 G = [{k: v[i] for k, v in S.items()} for i in range(3)]
 for i, lab in enumerate(('보수', '중앙', '적극')): out['scen'][lab] = scen(G[i])
@@ -168,6 +184,7 @@ def solve_r(key, lo, hi):
         if scen({**G[1], key: m})['bc_rule'] < 1: lo = m
         else: hi = m
     return round(hi, 3)
+out['grid_eco'] = {f"{n}|{sh}": scen({**G[1], 'eco_2030': n, 'eco_shift': sh})['bc_rule'] for n in (15, 30, 60) for sh in (0.05, 0.1, 0.25, 0.5)}
 out['grid_rule'] = {f"{a}|{q}": scen({**G[1], 'adopt': a, 'q_cond': q})['bc_rule'] for a in (0.4, 0.6, 0.8, 1.0) for q in (0.0, 0.15, 0.3, 0.5)}
 out['breakeven_rule'] = dict(adopt=solve_r('adopt', 0.01, 3.0), p_bind=solve_r('p_bind', 0.001, 2.0), s_simops=solve_r('s_simops', 0.0, 1.0))
 _r.seed(20261214); _br = []
