@@ -18,6 +18,13 @@ NT={n(k):v for k,v in T.items()}
 def key(fac):
   f=n(re.sub(r'\(.*\)','',fac)); f=re.sub(r'0\d$','',f); f=re.sub(r'(부두)\d{1,2}$',r'\1',f)
   return f
+# 선석별 접안능력이 나뉜 부두(별표2 원문 순서) — (선석별 DWT, 계획수심 목록). 수심이 둘이면 최대 DWT 선석에 깊은 값, 나머지는 얕은 값(보수)
+PB={'2부두':([20000,40000,5000],[9,12]),'4부두':([5000,20000],[11]),'8부두':([20000,10000],[11]),'용연부두':([20000,30000],[12,14]),
+'SK2부두':([3000,3000,4000,6000],[8]),'SK4부두':([10000,4000,4000],[10]),'S-OIL2부두':([120000,15000,5000],[15.5]),'S-OIL4부두':([30000,10000,10000],[12]),
+'정일2부두':([40000,20000],[12.5]),'일반부두':([5000]*7,[7])}
+def bno(fac):
+  m=re.search(r'\((\d)선석\)',fac) or re.search(r'(\d{1,2})$',re.sub(r'\s','',fac))
+  return int(m.group(1)) if m else None
 B=json.load(open(P)); hit=0; miss=[]
 for b in B['berths']:
   k=key(b['fac'])
@@ -25,6 +32,10 @@ for b in B['berths']:
   v=NT.get(k)
   if not v: miss.append(b['fac']); continue
   L,c,d,w=v
-  b.setdefault('len',round(L/c)); b.setdefault('depth',d); b.setdefault('dwt',w); b['spec_src']='운영규정 별표2'; hit+=1
+  b['len']=round(L/c); b['depth']=d; b['dwt']=w
+  pb=PB.get(k); i=bno(b['fac'])
+  if pb and i and i<=len(pb[0]):
+    b['dwt']=pb[0][i-1]; b['depth']=max(pb[1]) if (len(pb[1])==1 or pb[0][i-1]==max(pb[0])) else min(pb[1])
+  b['spec_src']='운영규정 별표2'; hit+=1
 json.dump(B,open(P,'w'),ensure_ascii=False,separators=(',',':'))
 print('spec',hit,'miss',miss)
