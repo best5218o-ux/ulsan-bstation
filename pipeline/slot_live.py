@@ -34,23 +34,25 @@ def warnings():
             if len(c) > 7 and c[4] == 'S1131100':
                 rows.append(dict(fc=c[0], ef=c[1], wrn=c[5], lvl=c[6], cmd=c[7]))
     rows.sort(key=lambda r: (r['ef'], r['fc']))
-    on, pre = {}, {}
+    on, pre, lv = {}, {}, {}
     P = lambda s: dt.datetime.strptime(s, '%Y%m%d%H%M').replace(tzinfo=KST)
     for r in rows:
         key = r['wrn']
         if r['lvl'] in ('2', '3'):
             if r['cmd'] in ('1', '2', '5', '6'):
                 on.setdefault(key, P(r['ef']))
+                lv[key] = r['lvl']          # 2 주의보 · 3 경보(가장 최근 발표 단계)
                 pre.pop(key, None)
             elif r['cmd'] in ('3', '4', '7'):
                 on.pop(key, None)
+                lv.pop(key, None)
         elif r['lvl'] == '1':          # 예비특보: 발효 예정 시각
             if r['cmd'] in ('1', '2', '5', '6'):
                 pre[key] = P(r['ef'])
             else:
                 pre.pop(key, None)
     name = {'V': '풍랑', 'T': '태풍'}
-    active = [dict(kind=name[k], since=v.isoformat()) for k, v in on.items() if v <= NOW]
+    active = [dict(kind=name[k], level='경보' if lv.get(k) == '3' else '주의보', since=v.isoformat()) for k, v in on.items() if v <= NOW]
     future = [dict(kind=name[k], at=v.isoformat()) for k, v in on.items() if v > NOW]
     future += [dict(kind=name[k] + '(예비)', at=v.isoformat()) for k, v in pre.items() if v > NOW - dt.timedelta(hours=1)]
     return dict(ok=bool(rows) or True, active=active, upcoming=future, rows=len(rows))

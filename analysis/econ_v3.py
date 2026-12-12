@@ -1,0 +1,159 @@
+"""B-SLOT 경제성 v3(최종검수 2026-12-12) — v2에 심사 지적 반영: ① 출항 급유의 정박지 몫을 급유선·본선 항차 대조로 직접 측정(analysis/final/anch_type.py) ② 이안 뒤 3h 빈 선석 확률 겹침 오류 수정 + 표본 70% 보정 ③ SK 터미널 부선 급유 금지 반영 ④ 특보 중 바람 조건을 연속 6h 창으로 ⑤ 부가세 포함 예산·③단 접안료 ⑥ 몬테카를로.
+(v2 설명) B-SLOT 경제성 v2 — 심사 3인 지적 반영. 출력 analysis/slot/econ_v2.json
+바뀐 점: 실측 계수(measures_v2.json) 사용, 현행 선석 급유는 이미 있다 → 편익은 「정박지에서 하던 몫」의 증분만,
+절감 상한 3h(급유 시간 자체는 어디서나 든다), 특보 중 바람 게이트, B4 선종별 단가·소규모 수요, 채택 램프, 위험성 평가·인력 비용 포함."""
+import json
+M = json.load(open('analysis/slot/measures_v2.json'))
+import datetime as _d, collections as _c, sys as _s
+_s.path.insert(0, 'analysis/slot'); from berth_class import classify as _cls
+AT = json.load(open('analysis/final/anch_type.json'))['stage_share']        # 급유선 정박지 투묘 시 같은 정박지 본선의 항차 단계
+PF = json.load(open('analysis/final/pfree_fix.json'))                       # 겹침 수정 p_free(표본)
+COV = 0.70                                                                    # 화물선 호출부호×연도 수집률
+M['p_free_3h_ga_raw'], M['p_free_3h_cond_raw'] = PF['p_free_3h_ga'], PF['p_free_3h_cond']
+M['p_free_3h_ga'] = round(PF['p_free_3h_ga'] ** (1 / COV), 3)                # 빠진 30% 선박을 포아송 솎음으로 되돌림
+M['p_free_3h_cond'] = round(PF['p_free_3h_cond'] ** (1 / COV), 3)
+_st = [x for x in json.load(open('data_slot/stays.json')) if x['a'][:4] == '2025' and _cls(x['fac'])['cls'] == '조건부']
+M['sk_share_cond'] = round(sum(1 for x in _st if x['fac'].replace(' ', '').startswith('SK')) / len(_st), 3)   # 조건부 체류 중 SK(부선 급유 금지 확인)
+R = json.load(open('analysis/slot/replay.json'))
+OUT_REQ = R['by']['출항'] / R['n']                                             # 신청 중 출항 비중
+M['share_anch_out'] = round(M['share_anch_now'] * AT['출항전'] / OUT_REQ, 3)                      # 출항 급유 중 정박지에서 하는 몫(중앙)
+M['share_anch_out_hi'] = round(M['share_anch_now'] * (AT['출항전'] + AT['사이'] * 0.25) / OUT_REQ, 3)   # 선석 사이 정박의 1/4까지 인정(적극)
+# 특보 중 바람 한계 안 「연속 6h」 비율(부이 22189, 2022~24)
+_W = sorted((_d.datetime.fromisoformat(a), _d.datetime.fromisoformat(b)) for a, b in json.load(open('data_slot/warn_intervals.json')))
+_B = [r for r in json.load(open('data_slot/buoy22189_2224.json')) if r['ws'] is not None]
+_ok = {_d.datetime.strptime(r['t'], '%Y%m%d%H%M'): (r['ws'] <= 10 and (r['gust'] or 0) <= 15) for r in _B}
+_ts = sorted(t for t in _ok if any(a <= t < b for a, b in _W))
+def _cont(t):
+    e = t + _d.timedelta(hours=6); xs = [u for u in _ts if t <= u <= e]
+    return len(xs) >= 6 and all(_ok[u] for u in xs) and any(a <= t and e <= b for a, b in _W)
+M['wind_ok_6h_cont'] = round(sum(_cont(t) for t in _ts) / len(_ts), 3)
+R = json.load(open('analysis/slot/replay.json'))
+YEARS_DATA = 2.67          # 신청 자료 2022.1~2024.8 (32개월)
+H = dict(small=0.605, mr=1.292, pctc=4.032)   # 백만원/h (cost_table)
+MOVE = dict(small=(4.94, 6.66), mr=(7.85, 9.97), pctc=(9.18, 13.12))
+hourly_out = 0.81          # 출항 신청 GT 분포 가중 평균 시간당 선비(replay.hourly 평균, 백만원/h)
+S = {  # 보수 / 중앙 / 적극
+    'share_pub': (M['share_ga'], M['share_ga'], M['share_ga']),                 # 가 선석 체류 비중(실측 24.1%)
+    'q_cond': tuple(round(q * (1 - M['sk_share_cond']), 3) for q in (0.3, 0.5, 0.6)),   # SK 조건부 체류는 부선 급유 금지 → 0
+    'adopt': (0.6, 0.8, 1.0),                       # 대상 선박 중 실제로 선석 급유로 옮기는 비율(2년차부터, 1년차는 절반)                      # 조건부(위험물) 선석에서 동시작업 조건을 충족할 비율 — 시범에서 실측
+    'share_anch': (round(M['share_anch_out'] * 0.85, 3), M['share_anch_out'], M['share_anch_out_hi']),  # 지금 정박지에서 급유하는 몫(급유선 26척 궤적 실측)
+    'p_free': (round(M['p_free_3h_ga'] * 0.9, 3), M['p_free_3h_ga'], M['p_free_3h_ga_raw']),  # 3h 안 다음 접안 없음(실측 0.59)
+    'saved_h': (2.0, 3.0, 3.0),                     # 정박지 이동·투묘·양묘·대기 — 급유 3h는 제외
+    'overlap': (M['overlap_ge6'] * 0.85, M['overlap_ge6'], M['overlap_ge6']),
+    'depart': (0.54, 0.65, 0.75),                   # 특보 중 실제 출항 비율(심사위원 산정 범위)
+    'wind_ok': (M['wind_ok_6h_cont'], round((M['wind_ok_6h_cont'] + M['wind_ok_in_warn']) / 2, 3), M['wind_ok_in_warn']),  # 연속 6h 창 ~ 시점 비율  # 부이(외해, 보수적)·연안격자 0.55
+    'warn_rem': (8.0, 15.0, 23.0),
+    'eco_2030': (15, 30, 60),                       # 2030 친환경 급유 건/년 (2026.1~10 실적 8건 → 연 약 10건)
+    'eco_block': (0.087, 0.087, 0.087),             # 특보 시간 비중 760h/8760h(2025)
+}
+COST = dict(capex=315.1, risk_assess=158.5, om=284 * 0.15, staff=40)   # 부가세 포함 배정예산 기준
+YRS, r = 10, 0.045
+out = dict(measures=M, assume={k: v for k, v in S.items()}, cost=COST, scen={})
+mix = (580 * H['pctc'] + 1198 * H['mr']) / 1778; mv = (580 * (MOVE['pctc'][1] + 2.15) + 1198 * (MOVE['mr'][1] + 1.07)) / 1778   # ③단 접안료(12h) 포함
+om = COST['om'] + COST['staff']
+PVC = COST['capex'] + COST['risk_assess'] + sum(om / (1 + r) ** t for t in range(1, YRS + 1))
+
+def scen(g):
+    """한 시나리오. 연 편익·척수·시간은 「채택 100% 시」(full)와 「채택률 반영 정상연도」(real) 둘 다 낸다."""
+    g = dict(g)
+    g['share_x_free'] = M['share_ga'] * g['p_free'] + (1 - M['share_ga']) * g['q_cond'] * M['p_free_3h_cond'] * (g['p_free'] / M['p_free_3h_ga'])
+    b1_n = R['by']['출항'] / YEARS_DATA * g['share_x_free'] * g['share_anch']; b1 = b1_n * g['saved_h'] * hourly_out
+    b2_n = R['warn_by_kind']['출항'] / YEARS_DATA * g['share_x_free'] * g['overlap'] * g['depart'] * g['wind_ok']; b2 = b2_n * g['warn_rem'] * hourly_out
+    b3 = R['warn_by_kind']['통과'] / YEARS_DATA * g['overlap'] * g['wind_ok'] * max(0.0, g['warn_rem'] * H['small'] - MOVE['small'][1])
+    b4 = g['eco_2030'] * g['eco_block'] * g['wind_ok'] * max(0.0, g['warn_rem'] * mix - mv)
+    ramp = lambda t: g['adopt'] * (0.5 if t == 1 else 1.0)
+    pvb = sum(((b1 + b2 + b3) * ramp(t) + b4 * min(1.0, (t - 1) / 3)) / (1 + r) ** t for t in range(1, YRS + 1))
+    hours = b1_n * g['saved_h'] + b2_n * g['warn_rem']; ad = g['adopt']
+    return dict(B1=round(b1), B1_ships=round(b1_n), B2=round(b2), B2_ships=round(b2_n), B3=round(b3), B4_2030=round(b4),
+                benefit_yr=round(b1 + b2 + b3 + b4), ship_h_yr=round(hours), ships_yr=round(b1_n + b2_n),
+                real_benefit_yr=round((b1 + b2 + b3) * ad + b4), real_ships_yr=round((b1_n + b2_n) * ad), real_ship_h_yr=round(hours * ad),
+                share_B1=round(b1 / (b1 + b2 + b3 + b4), 2), share_B3B4=round((b3 + b4) / (b1 + b2 + b3 + b4), 3),
+                pv_benefit=round(pvb), pv_cost=round(PVC), npv=round(pvb - PVC), bc=round(pvb / PVC, 2))
+
+G = [{k: v[i] for k, v in S.items()} for i in range(3)]
+for i, lab in enumerate(('보수', '중앙', '적극')): out['scen'][lab] = scen(G[i])
+# 보수 민감도 격자(옮기는 비율 × 위험물 선석 충족률)와 손익분기
+out['grid_bosu'] = {f"{a}|{q}": scen({**G[0], 'adopt': a, 'q_cond': q})['bc'] for a in (0.6, 0.8, 1.0) for q in (0.0, 0.15, 0.3, 0.5)}
+def solve(key, lo, hi, fixed):
+    for _ in range(40):
+        m = (lo + hi) / 2
+        if scen({**G[0], **fixed, key: m})['bc'] < 1: lo = m
+        else: hi = m
+    return round(hi, 2)
+out['breakeven_bosu'] = dict(adopt_at_q30=solve('adopt', 0.1, 3.0, {'q_cond': 0.3}), q_at_adopt60=solve('q_cond', 0.0, 3.0, {'adopt': 0.6}),
+                             adopt_at_q0=solve('adopt', 0.1, 5.0, {'q_cond': 0.0}))
+out['grid_mid'] = {f"{a}|{q}": scen({**G[1], 'adopt': a, 'q_cond': q})['bc'] for a in (0.4, 0.6, 0.8, 1.0) for q in (0.0, 0.15, 0.3, 0.5)}
+def solve1(key, lo, hi, fixed):
+    for _ in range(40):
+        m = (lo + hi) / 2
+        if scen({**G[1], **fixed, key: m})['bc'] < 1: lo = m
+        else: hi = m
+    return round(hi, 2)
+out['breakeven_mid'] = dict(adopt_at_q_mid=solve1('adopt', 0.05, 3.0, {}), adopt_at_q0=solve1('adopt', 0.05, 5.0, {'q_cond': 0.0}), share_anch_at_mid=solve1('share_anch', 0.01, 2.0, {}))
+import random as _r
+_r.seed(20261212); _bc = []
+for _ in range(10000):
+    g = {k: (_r.triangular(min(v), max(v), v[1]) if isinstance(v[0], (int, float)) else v[1]) for k, v in S.items()}
+    _bc.append(scen(g)['bc'])
+_bc.sort(); out['mc'] = dict(n=len(_bc), p_gt1=round(sum(x > 1 for x in _bc) / len(_bc), 3), p10=_bc[len(_bc) // 10], p50=_bc[len(_bc) // 2], p90=_bc[len(_bc) * 9 // 10])
+print('MC', out['mc'])
+out['self_berth_unavail'] = {lab: round(1 - (M['share_ga'] * S['p_free'][i] + (1 - M['share_ga']) * S['q_cond'][i] * M['p_free_3h_cond'] * S['p_free'][i] / M['p_free_3h_ga']), 2)
+                             for i, lab in enumerate(('보수', '중앙', '적극'))}
+c = out['scen']['중앙']; out['bc1_benefit_cut'] = round(1 - c['pv_cost'] / c['pv_benefit'], 2)
+
+# 처리 용량 — 수요를 입출항 구분 × 선박 크기로 나누고, 공급을 슬롯 종류로 나눠 같은 바람 필터를 건다
+import csv, datetime as _dt
+W = [(_dt.datetime.fromisoformat(x), _dt.datetime.fromisoformat(y)) for x, y in json.load(open('data_slot/warn_intervals.json'))]
+def _wh(day):
+    d0 = _dt.datetime.strptime(day, '%Y%m%d'); d1 = d0 + _dt.timedelta(days=1)
+    return sum(max(0, (min(y, d1) - max(x, d0)).total_seconds()) for x, y in W) / 3600
+REQ = [r for r in csv.DictReader(open('data/15132700.csv', encoding='utf-8-sig')) if _wh(r['예정시작일'].replace('-', '')) >= 6]
+band = lambda gt: 'small' if gt < 15000 else ('mid' if gt < 45000 else 'large')   # 소형 / MR급(T/S만) / 대형(선종 미표기)
+cnt = {}
+for r in REQ:
+    k = (r['입항구분명'], band(int(r['총톤수'] or 0))); cnt[k] = cnt.get(k, 0) + 1
+sbu = out['self_berth_unavail']['중앙']
+scale = M['overlap_ge6'] / YEARS_DATA * (len(REQ) / R['warn_ge6h'])
+wo = M['wind_ok_in_warn']
+# 입항선은 아직 자기 선석이 없어 「자기 선석 불가」 계수 1.0, 출항·통과는 실측 계수
+dem = {f'{k[0]}|{k[1]}': round(v * scale * (1.0 if k[0] == '입항' else sbu) * wo, 1) for k, v in cnt.items()}
+G = M['slot_gaps_by_fac_2025']
+pick = lambda rx: sum(n for f_, n in G.items() if __import__('re').search(rx, f_.replace(' ', '')))
+sup = dict(general=pick('신항일반부두'), container=pick('신항컨테이너'), ts_south=pick('남방파제T/S'), ts_north=pick('북방파제T/S'))
+supw = {k: round(v * wo, 1) for k, v in sup.items()}
+need = {b_: round(sum(v for k, v in dem.items() if k.endswith(b_)), 1) for b_ in ('small', 'mid', 'large')}
+qc = 0.5   # 3단 T/S(공용·액체화학) 조건 충족률 — SK 부선 금지는 1단(자기 선석)에만 해당
+out['capacity'] = dict(slot_windows_warn_2025=sup['general'] + sup['container'], slot_berth_hours_empty_in_warn=M['slot_gap_warn_hours_2025'],
+                       warn_hours_2025=M['warn_hours_2025'], avg_empty_slots_during_warn=round(M['slot_gap_warn_hours_2025'] / M['warn_hours_2025'], 1),
+                       warn_day_requests_per_yr=round(R['warn_ge6h'] / YEARS_DATA), wind_ok=wo, req_ge6h=len(REQ),
+                       req_by={f'{k[0]}|{k[1]}': v for k, v in cnt.items()}, demand_by=dem, need=need,
+                       demand_movable=round(sum(need.values())), demand_out=round(sum(v for k, v in dem.items() if k.startswith('출항'))),
+                       share_mid=round(sum(v for k, v in cnt.items() if k[1] == 'mid') / len(REQ), 2),
+                       supply=sup, supply_wind=supw, container_share=round(sup['container'] / (sup['general'] + sup['container']), 2),
+                       # 소형: 동의 없이 쓸 수 있는 일반부두만 / + 위험물·TOC 동의 슬롯
+                       small_use_noconsent=round(need['small'] / supw['general'], 2),
+                       small_use_all=round(need['small'] / (supw['general'] + supw['container'] + (supw['ts_north'] + max(0.0, supw['ts_south'] - need['mid'] / qc)) * qc), 2),
+                       small_use_all_lg=round((need['small'] + need['large']) / (supw['general'] + supw['container'] + (supw['ts_north'] + max(0.0, supw['ts_south'] - need['mid'] / qc)) * qc), 2),
+                       # MR: 남방파제 T/S만, 위험물 선석 조건 충족률 반영 시
+                       mid_use=round(need['mid'] / supw['ts_south'], 2), mid_use_q=round(need['mid'] / (supw['ts_south'] * qc), 2), q_cond=qc,
+                       # 대형(선종 미표기): PCTC면 컨부두·T/S, 대형 탱커면 남방파제 T/S
+                       large_need=need['large'])
+
+# 급유선 정박지 체류(투묘→같은 항차 다음 양묘) — 정박지 투묘를 급유로 읽는 근거
+import statistics as st
+from datetime import datetime
+BK = json.load(open('data_slot/nvgt_bunkerers.json')); BK.pop('_done', None)
+P = lambda x: datetime.strptime(x, '%Y%m%d%H%M%S'); dur = []
+for v in BK.values():
+    op = None
+    for e in sorted(v, key=lambda e: e['t']):
+        if e['ev'] == '투묘': op = e
+        elif e['ev'] == '양묘' and op and e['vyg'] == op['vyg']:
+            h = (P(e['t']) - P(op['t'])).total_seconds() / 3600
+            if h > 0: dur.append(h)
+            op = None
+out['anchor_dur'] = dict(n=len(dur), med=round(st.median(dur), 1), lt6=round(sum(x < 6 for x in dur) / len(dur), 2),
+                         ships=len(BK), callsign_years=M['bunkerer_callsign_years'], callsign_years_possible=2 * len(BK))
+json.dump(out, open('analysis/slot/econ_v2.json', 'w'), ensure_ascii=False, indent=1)
+for k, v in out['scen'].items(): print(k, v)
+print('BC=1 편익 감소율', out['bc1_benefit_cut']); print(out['capacity']); print(out['breakeven_bosu'], out['anchor_dur']); print(out['grid_bosu'])

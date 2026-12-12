@@ -99,6 +99,10 @@ footer{max-width:1180px;margin:10px auto 30px;padding:0 16px;color:var(--sub);fo
       <label>특보 남은 시간(h) <span class="muted" id="warnHint"></span></label>
       <input id="wrem" type="number" min="0" step="1" value="0">
       <div class="row">
+        <div><label>특보 단계</label><select id="wlv"><option value="주의보">풍랑주의보</option><option value="경보">풍랑경보·태풍</option></select></div>
+        <div><label style="font-weight:500"><input id="pre" type="checkbox" style="width:auto"> 예비특보(발효 전)</label><input id="pret" type="number" min="0" step="0.5" placeholder="발효까지 h"></div>
+      </div>
+      <div class="row">
         <div><label>풍속(m/s) <span class="muted">기본=외해 부이</span></label><input id="ws" type="number" min="0" step="0.5" value="6"></div>
         <div><label>돌풍(m/s)</label><input id="gust" type="number" min="0" step="0.5" value="9"></div>
         <div><label>다음 접안(h 후)</label><input id="nxt" type="number" min="0" step="0.5" placeholder="모름"></div>
@@ -152,7 +156,7 @@ async function load(){
   init();
 }
 function init(){
-  $('#ver').textContent='판 v13 2026-12-12 · 고정 자료 '+B.built+(L?' · 실시간 '+L.updated.replace('T',' ').slice(0,16):'');
+  $('#ver').textContent='판 v14 2026-12-12 · 고정 자료 '+B.built+(L?' · 실시간 '+L.updated.replace('T',' ').slice(0,16):'');
   B.ships.forEach((s,i)=>$('#ship').insertAdjacentHTML('beforeend',`<option value="${i}">${s.ship}</option>`));
   $('#loc').insertAdjacentHTML('beforeend','<option value="__anch">정박지(E1~E3·M)</option>');
   const zs=[...new Set(B.berths.map(b=>b.zone))];
@@ -170,8 +174,8 @@ function live(){
   if(a.length){const since=new Date(a[0].since),el=(Date.now()-since)/36e5;
     $('#wNow').innerHTML=`<span class="pill p-no">${a.map(x=>x.kind).join('·')}주의보 이상 발효 중</span>`;
     $('#wSub').textContent=`발효 ${a[0].since.slice(5,16).replace('T',' ')} · 경과 ${Math.round(el)}시간 · 울산 세칙: 정박지 급유 금지`;
-    const rem=el<B.warn.mean_h?Math.max(3,Math.round(B.warn.mean_h-el)):23; $('#wrem').value=rem; $('#warnHint').textContent=`(과거 148구간 기준 자동 입력 — 평균보다 길어진 특보는 길이 가중 잔여 23h, 고칠 수 있음)`;
-  }else{$('#wNow').innerHTML='<span class="pill p-ok">특보 없음</span>';$('#wSub').textContent=u.length?('예정: '+u.map(x=>x.kind+' '+x.at.slice(5,16).replace('T',' ')).join(', ')):'정박지 급유 가능(세칙 기준)';$('#wrem').value=0;$('#warnHint').textContent=''}
+    $('#wlv').value=a.some(x=>x.level=='경보'||x.kind=='태풍')?'경보':'주의보';$('#pre').checked=false;const rem=el<B.warn.mean_h?Math.max(3,Math.round(B.warn.mean_h-el)):23; $('#wrem').value=rem; $('#warnHint').textContent=`(과거 148구간 기준 자동 입력 — 평균보다 길어진 특보는 길이 가중 잔여 23h, 고칠 수 있음)`;
+  }else{$('#wNow').innerHTML='<span class="pill p-ok">특보 없음</span>';$('#wSub').textContent=u.length?('예정: '+u.map(x=>x.kind+' '+x.at.slice(5,16).replace('T',' ')).join(', ')):'정박지 급유 가능(세칙 기준)';$('#wrem').value=0;$('#warnHint').textContent='';const pu=u.find(x=>/예비/.test(x.kind));if(pu){const hh=Math.max(0,(new Date(pu.at)-Date.now())/36e5);$('#pre').checked=true;$('#pret').value=hh.toFixed(1);$('#wrem').value=Math.round(B.warn.med_h);$('#warnHint').textContent='(예비특보 — 예상 특보 길이는 과거 중앙값으로 자동 입력)'}}
   const bb=(L.buoy||[]).filter(x=>x.ws!=null); if(bb.length){const z=bb[bb.length-1];$('#ws').value=z.ws;$('#gust').value=z.gust||z.ws;const hh=(new Date().getUTCHours()+9)%24;$('#night').checked=(hh>=19||hh<7);$('#bNow').innerHTML=`풍속 ${z.ws}m/s · 돌풍 ${z.gust} · 파고 ${z.hs}m`;$('#bSpark').innerHTML=spark(bb)}
   const here=L.here||[], an=here.filter(h=>/정박지/.test(h.fac)), be=here.filter(h=>!/정박지/.test(h.fac));
   $('#pNow').textContent=`선석 ${be.length}척 · 정박지 ${an.length}척`; $('#pSub').textContent='입항일 기준 최근 15일 신고 중 아직 출항 신고가 없는 선박';
@@ -184,11 +188,15 @@ function stale(h){if(!h.planned_dep)return false;const t=new Date(h.planned_dep.
 function occNow(fac){return L?(L.here||[]).filter(h=>nm(h.fac)==nm(fac)&&!stale(h)).length:0}
 function staleNow(fac){return L?(L.here||[]).filter(h=>nm(h.fac)==nm(fac)&&stale(h)).length:0}
 function fits(s,b){const r=[];if(s.loa>b.len)r.push(`길이 ${s.loa}>${b.len}m`);if(s.draft*1.1>b.depth)r.push(`흘수 ${s.draft}m×1.1>${b.depth}m`);return r}
-function overDwt(s,b){return s.dwt>b.dwt?`DWT ${fmt(s.dwt)}>${fmt(b.dwt)} — 공선·급유 전용이면 공사·해수청 허가로 계류(2026.8.8 북방파제 T/S 11.2만DWT 선례)`:''}
+function overDwt(s,b){return s.dwt>b.dwt?`DWT ${fmt(s.dwt)}>${fmt(b.dwt)} — 공선(양하 완료)·급유 전용일 때만 공사·해수청 허가로 계류, 적재 상태면 불가(2026.8.8 북방파제 T/S 11.2만DWT 선례)`:''}
+function gtOf(s){const m=s.ship.match(/([\d.]+)(천|만)GT/);return m?+m[1]*(m[2]=='천'?1000:10000):10000}
+function ringOf(s){const g=gtOf(s);return g<=10000?['B1','1만GT 이하']:g<=30000?['B2','3만GT 이하']:g<=50000?['B3-1','2만 초과~5만GT']:['B3-2','5만GT 초과']}
+function ringTxt(s){const r=ringOf(s);return `벙커링전용정박지 ${r[0]}(${r[1]}, 운영규정 별표1) · `}
 function kst(d){return new Date(d.getTime()+9*36e5).toISOString().slice(0,16).replace('T',' ')}
 function run(){
   const s=B.ships[+$('#ship').value],dir=$('#dir').value,fuel=$('#fuel').value,loc=$('#loc').value,cargo=+$('#cargo').value,bh=+$('#bh').value,wrem=+$('#wrem').value;
   const ws=+$('#ws').value,gu=+$('#gust').value,night=$('#night').checked,nxt=$('#nxt').value===''?null:+$('#nxt').value;
+  const pre=$('#pre').checked&&wrem>0, pret=$('#pret').value===''?0:+$('#pret').value, lvl=$('#wlv').value, act=wrem>0&&!pre, alarm=act&&lvl=='경보';
   const warn=wrem>0, eco=fuel!='oil', berth=B.berths.find(b=>nm(b.fac)==nm(loc)), wlim=night?8:10;
   const windOK=ws<=wlim&&gu<=15, windWhy=`현장 풍속 ${ws}m/s·돌풍 ${gu}m/s (한계 ${wlim}·15m/s, ${night?'야간':'주간'})`;
   const T=[];
@@ -199,36 +207,44 @@ function run(){
     if(nxt!=null&&nxt<ext+0.5){ok='no';why+=` · 다음 선박 접안 ${nxt}h 후 — 연장 불가`}else if(nxt==null&&ext>0){why+=' · 다음 접안 예정 미입력 — 선석운영회의 배정표 확인 전까지 조건부';if(ok=='ok')ok='cond';}
     if(berth.cls=='조건부')why+=' · 위험물 선석: 인접 이격·ESD·운영사 동의·해수청 자체안전관리계획 확인';
     if(berth.owner=='민유'){why+=' · 전용부두(제9조) — 전용사용자 동의';if(ok=='ok')ok='cond';}
+    if(/컨테이너|컨부두/.test(berth.fac)){why+=' · 컨테이너 터미널 운영사(TOC) 동의 — 크레인·야드 작업 간섭 확인';if(ok=='ok')ok='cond';}
+    if(berth.cls=='조건부'&&/민유/.test(berth.owner)&&!/^SK/.test(nm(berth.fac)))why+=' · 터미널 자체 부선 급유 규정 확인(SK는 금지 확인, 그 밖의 민유 터미널은 미확인)';
     if(fuel=='MeOH'){if(/남방파제/.test(berth.fac)){why+=' · 메탄올 하역 중 공급 선례: 2025.9.28 이 부두(Green Future, 하역·급유 동시)';if(ok=='ok')ok='cond';}else{why+=' · 메탄올 하역 중 공급 선례는 남방파제 T/S뿐(2025.9.28) — 이 선석은 위험성 평가·해수청 개별 승인 전엔 추천하지 않음';if(ok!='no')ok='appr';}}
     if(fuel=='NH3'){if(/^2부두/.test(nm(berth.fac))&&!windOK){ok='no';why=`${berth.fac} · 암모니아 선석 PTS 선례 선석이지만 기상 한계 초과 — ${windWhy} · 세칙: 기상으로 사고 예상 시 급유 중단`}else if(/^2부두/.test(nm(berth.fac))){c=s.ext6/6*bh;why=`${berth.fac} · ${berth.cls} (${berth.cargo}, ${berth.owner}) · 암모니아: 하역 중 동시작업은 2029 실증 전 불가 → 하역 종료(${cargo}h) 후 선석 단독 PTS ${bh}h — 접안 ${bh}h 연장(선례: 2026.4.23 600t·10.25~26 800t 이틀, 본항 2부두 1.2km 지하배관 — 배관이 닿는 선석은 공사 확인)`;if(nxt!=null&&nxt<cargo+bh+0.5){ok='no';why+=` · 다음 선박 접안 ${nxt}h 후 < 하역+급유 ${cargo+bh}h — 연장 불가`}else{ok='cond';if(nxt==null)why+=' · 다음 접안 예정 미입력 — 배정표 확인 전까지 조건부';}}else{ok='no';why+=' · 암모니아: 하역 중 동시작업은 2029 실증 전 불가, 시범 기간 선례는 본항 2부두 선석 PTS뿐';}}
     if(eco&&fuel=='LNG'){if(/자동차부두/.test(berth.fac))why+=' · LNG: 2026.2 이 부두 하역 중 공급(1,375t·10h) 선례 조건 — 이후 입출항 대조 6회 중 대부분 자동차부두';else if(/북방파제/.test(berth.fac)){why+=' · LNG: 현 선석에서 STS — 이동 없음(2026.8.8 이 부두 850t 선례)';if(ok=='ok')ok='cond';}else{why+=' · LNG 하역 중 공급 선례는 자동차부두뿐 — 이 선석은 위험성 평가·해수청 개별 승인 전엔 추천하지 않음';if(ok!='no')ok='appr';}}
     if(fuel=='oil')why+=' · 접안료 70% 감면은 황 0.1% 미만 연료유만';
     if(!windOK&&ok!='no'){ok='no';why=`기상 한계 초과 — ${windWhy} · 세칙: 기상으로 사고 예상 시 급유 중단`}
+    if(/^SK/.test(nm(berth.fac))){ok='no';c=null;why=`${berth.fac} · SK 터미널 규정: SK 부두·돌핀·부이에 정박 중 부선 급유 금지, 6·7·8부두는 송유관 공급만 가능(SK 울산 터미널 입항 안내) — 부선 급유는 정박지(②)로`}
+    if(berth.depth&&(s.draft*1.1>berth.depth||(berth.dwt&&s.dwt>berth.dwt))){ok='no';c=null;why=(/^SK/.test(nm(berth.fac))?why+' · ':'')+`입력한 선박(흘수 ${s.draft}m·${fmt(s.dwt)}DWT)은 ${berth.fac}(계획수심 ${berth.depth}m·최대 ${fmt(berth.dwt)}DWT, 운영규정 별표2)에 접안할 수 없다 — 실제 접안 선박의 제원으로 다시 넣어야 한다`}
     T.push({n:1,ok,t:fuel=='NH3'?'하역 후 선석 단독 급유':'하역 선석 동시작업',why,c,cl:c,ch:c})}
   // 2단 정박지
   const medWait=s.ship.startsWith('소형')?11:25, inWait=dir=='입항'?medWait:0;
   if(!warn&&!windOK)T.push({n:2,ok:'no',t:'정박지 STS',why:`기상 한계 초과 — ${windWhy} · 정박지는 방파제 밖이라 하역 선석보다 노출이 크다`,c:null});
-  else if(warn)T.push({n:2,ok:'no',t:'정박지 STS',why:`풍랑주의보 이상 발효 — 운영세칙: 정박지 급유 금지 (남은 ${wrem}h) · 정박지 사용 제한은 해상교통관제센터(운영규정 제10조⑤)`,c:null});
+  else if(act)T.push({n:2,ok:'no',t:'정박지 STS',why:`${alarm?'풍랑경보·태풍':'풍랑주의보'} 발효 — 운영세칙: 정박지 급유 금지 (남은 ${wrem}h) · 정박지 사용 제한은 해상교통관제센터(운영규정 제10조⑤)`,c:null});
+  else if(pre&&berth)T.push({n:2,ok:'no',t:'정박지 STS',why:`예비특보(발효까지 ${pret}h) — 운영규정 별표1: 예비특보 때 정박지 신규지정 제한 · 하역 선석에서 끝내거나(①) 발효 전에 방파제 안으로(③)`,c:null});
+  else if(pre&&!(bh<=pret-1))T.push({n:2,ok:'no',t:'정박지 STS',why:`예비특보 — 급유 ${bh}h가 발효(${pret}h 후) 1시간 전까지 끝나지 않음`,c:null});
   else if(fuel=='NH3')T.push({n:2,ok:'no',t:'정박지 STS',why:'암모니아 정박지 STS는 선례·위험성 평가 없음 — 시범 대상 아님(선례는 본항 2부두 선석 PTS)',c:null});
   else if(fuel=='LNG'){const c=dir=='출항'&&berth?s.wait_h*3:0;T.push({n:2,ok:'appr',t:'정박지 STS',why:'LNG 정박지 STS는 울산 선례 미확인 — 위험성 평가(안전구역)·해수청 개별 승인 전엔 추천하지 않음',c,cl:c,ch:c})}
-  else{const c=dir=='출항'&&berth?s.wait_h*3:0;T.push({n:2,ok:'ok',t:'정박지 STS',why:(fuel=='MeOH'?'메탄올 선례: 2024.2 정박지 STS(Ane Maersk 3,000t) · ':'')+(dir=='출항'&&berth?'특보 없음 · 이안→투묘→급유→양묘 1회 주기(이동·대기 약 3h)가 더 생김':'특보 없음 · 입항 대기 중 — 기다리는 시간에 급유'),c,cl:c,ch:c})}
+  else{const c=dir=='출항'&&berth?s.wait_h*3:0;T.push({n:2,ok:'ok',t:'정박지 STS',why:ringTxt(s)+(pre?`예비특보 — 이미 정박지, 발효 1h 전 종료 · `:'')+(fuel=='MeOH'?'메탄올 선례: 2024.2 정박지 STS(Ane Maersk 3,000t) · ':'')+(dir=='출항'&&berth?'특보 없음 · 이안→투묘→급유→양묘 1회 주기(이동·대기 약 3h)가 더 생김':'특보 없음 · 입항 대기 중 — 기다리는 시간에 급유'),c,cl:c,ch:c})}
   // 3단 방파제 안 슬롯 — 건화물(가) 슬롯 우선, 액체화학 T/S는 조건부
   const slots=B.berths.filter(b=>b.slot).map(b=>({...b,now:occNow(b.fac),st:staleNow(b.fac),bad:fits(s,b)})).sort((a,b)=>a.now-b.now||a.st-b.st||((b.cls=='가')-(a.cls=='가'))||((/컨테이너/.test(a.fac))-(/컨테이너/.test(b.fac)))||b.g12-a.g12);
   const nh3=fuel=='NH3', lng=fuel=='LNG', fitGa=(nh3||lng)?[]:slots.filter(b=>b.cls=='가'&&!b.bad.length), fitCond=nh3?[]:slots.filter(b=>b.cls=='조건부'&&!b.bad.length&&(!lng||/북방파제/.test(b.fac)));
   const free=fitGa.find(b=>b.now==0&&!b.st)||fitCond.find(b=>b.now==0&&!b.st)||fitGa.find(b=>b.now==0)||fitCond.find(b=>b.now==0)||null;
   const waitH=Math.max(0,(warn?wrem:0)-inWait), waitCost=s.wait_h*waitH;
   if(!warn&&!lng)T.push({n:3,ok:'skip',t:'방파제 안 계류 슬롯',why:'특보 없음 — 옮길 이유 없음',c:null});
+  else if(alarm)T.push({n:3,ok:'no',t:'방파제 안 계류 슬롯',why:'풍랑경보·태풍 발효 — 운영규정 별표1: 정박선 외항대기 시행(선박대피협의회 결정) · 이동·급유를 배정하지 않는다',c:null});
   else if(!fitGa.length&&!fitCond.length)T.push({n:3,ok:'no',t:'방파제 안 계류 슬롯',why:nh3?'암모니아: 방파제 안 STS는 선례·위험성 평가 없음 — 시범 대상 아님(위험성 평가 후 T/S부터 검토)':lng?`LNG 방파제 안 STS 선례는 신항 북방파제 T/S부두뿐(2026.8.8 850t) — 이 선박 제원에 맞지 않음(${slots.filter(b=>/북방파제/.test(b.fac)).map(b=>b.bad.join('·')).slice(0,1).join('')})`:`선박 제원에 맞는 슬롯 없음 — ${slots.filter(b=>b.cls=='가').map(b=>b.fac+'('+b.bad.join('·')+')').slice(0,2).join(', ')} 등(붙임3-1 제원, 흘수 여유 10%)`,c:null});
   else if(!free)T.push({n:3,ok:'no',t:'방파제 안 계류 슬롯',why:`제원이 맞는 방파제 안 선석 ${fitGa.length+fitCond.length}곳이 지금 모두 사용 중 — 빈 슬롯 없음(계류시설 착수 판정에 1건으로 기록)`,c:null});
-  else if(!windOK)T.push({n:3,ok:'no',t:'방파제 안 계류 슬롯',why:`이동·계류 기상 한계 초과 — ${windWhy}. 예비특보 단계에 미리 옮기고 발효 뒤에는 옮기지 않는다(계류시설 착수 판정에 「바람 한계 밖」 1건으로 기록)`,c:null});
-  else{const lo=s.move_lo*(dir=='통과'?0.9:1),hi=s.move_hi;let ok=waitCost>hi?'ok':(waitCost>lo?'cond':'no');if(ok=='ok'&&(fuel=='NH3'||fuel=='MeOH'||free.cls=='조건부'||/컨테이너/.test(free.fac)||free.st||overDwt(s,free)))ok='cond';if(lng&&!warn)ok='cond';if(lng&&ok=='ok')ok='cond';if(ok!='no'&&fuel=='MeOH'&&!/남방파제/.test(free.fac))ok='appr';
-    const toc=(overDwt(s,free)?' · '+overDwt(s,free):'')+(/컨테이너/.test(free.fac)?' · 컨테이너 터미널 운영사(TOC) 동의 — 안벽 크레인·야드 작업 간섭 확인':(free.cls=='조건부'?' · 위험물 선석: 운영사 동의·인접 이격·해수청 자체안전관리계획':''));
+  else if(!windOK)T.push({n:3,ok:'no',t:'방파제 안 계류 슬롯',why:`이동·계류 기상 한계 초과 — ${windWhy}. 특보 중 이동은 바람 한계 안에서 VTS가 허가할 때만 — 가장 좋은 때는 예비특보 단계(계류시설 착수 판정에 「바람 한계 밖」 1건으로 기록)`,c:null});
+  else{const fee=dir=='통과'?0:gtOf(s)*35.8,lo=s.move_lo*(dir=='통과'?0.9:1)+fee,hi=s.move_hi+fee;let ok=waitCost>hi?'ok':(waitCost>lo?'cond':'no');if(ok=='ok'&&(fuel=='NH3'||fuel=='MeOH'||free.cls=='조건부'||/컨테이너/.test(free.fac)||free.st||overDwt(s,free)))ok='cond';if(lng&&!warn)ok='cond';if(pre&&pret<2&&ok=='ok')ok='cond';if(lng&&ok=='ok')ok='cond';if(ok!='no'&&fuel=='MeOH'&&!/남방파제/.test(free.fac))ok='appr';
+    const reg=(act?' · 운영규정 별표1: 주의보 때 정박선은 외항대기 권고 — 3단은 VTS(제10조⑤)가 함께 고르는 대안 선택지':'')+(pre?` · 예비특보 단계 이동 — 발효(${pret}h 후) 전 계류 완료`:'')+(fee?` · 접안료 ${man(fee)}(12h, 외항 10톤당 358원) 포함`:'');
+    const toc=reg+(overDwt(s,free)?' · '+overDwt(s,free):'')+(/컨테이너/.test(free.fac)?' · 컨테이너 터미널 운영사(TOC) 동의 — 안벽 크레인·야드 작업 간섭 확인':(free.cls=='조건부'?' · 위험물 선석: 운영사 동의·인접 이격·해수청 자체안전관리계획':''));
     T.push({n:3,ok,t:'방파제 안 계류 슬롯',why:`${free.fac} (${free.cargo} · 길이 ${free.len}m·수심 ${free.depth}m·${fmt(free.dwt)}DWT ≥ 선박 ${s.loa}m·흘수 ${s.draft}m·${fmt(s.dwt)}DWT · 지금 ${free.st?'출항 예정 지난 신고 '+free.st+'척 — 실제 이안 확인 필요':'빔'} · 2025 점유 ${free.occ}%) · 도선·예선·줄잡이 ${man(lo)}~${man(hi)} vs 대기 ${man(waitCost)}`+toc+(s.ship.startsWith('소형')?'':' · 3만GT↑ 제5항로 통과 시 예선 추가(세칙) 별도')+(dir=='통과'?' · 통과선박 유휴부두 12h 이내 접안·정박료 100% 면제(2008~)':'')+(fuel=='MeOH'?(/남방파제/.test(free.fac)?' · 메탄올 선례: 2025.9.28·2026.3.4~5 이 부두 STS(벌크선 Green Future 830t·784t)':' · 메탄올: 이 선석은 선례 없음 — 해수청 개별 승인 전엔 추천하지 않음'):'')+(lng?' · LNG 선례: 2026.8.8 이 부두 STS 850t(급유선 Blue Whale, 약 10h, 급유만 하러 입항한 11.2만DWT 석유제품운반선 — 접안능력 초과 선박도 허가로 계류) — 같은 조건(안전구역·운영사 동의)으로':'')+(lng&&!warn?' · 특보는 없지만 LNG 정박지 STS는 울산 선례 미확인이라 선례 자리로':''),c:(lo+hi)/2,cl:lo,ch:hi,slot:free.fac})}
   // 4단 대기
   const t2c=(T[1]&&T[1].c!=null)?T[1].c:0;
   if(fuel=='NH3'){const f2=['2부두 01','2부두 02','2부두 03'],fr=f2.filter(f=>occNow(f)==0&&!(berth&&nm(f)==nm(berth.fac))),mv=(s.move_lo+s.move_hi)/2,here2=berth&&/^2부두/.test(nm(berth.fac));const cc=(warn?waitCost:0)+(here2?0:mv);T.push({n:4,ok:'cond',t:here2?'현 선석(본항 2부두)에서 대기 후 PTS':'대기 + 본항 2부두 접안 신청(암모니아 선례 선석)',why:(here2&&!windOK?`기상 한계 초과 — ${windWhy} · 바람이 잦아든 뒤 PTS · `:'')+`암모니아는 시범 기간 정박지·방파제 안 STS 선례가 없다 — 본항 2부두 선석 PTS(2026.4.23 600t 선례, 지하배관)로 접안 신청 · 2부두 지금 빈 선석 ${fr.length}/3${fr.length?' ('+fr.join('·')+')':' — 배정표로 다음 빈 시간 확인'}`+(here2?'':` · 이동 ${man(s.move_lo)}~${man(s.move_hi)}`)+(warn?` · 특보 해제 전 대기 ${waitH}h × 시간당 ${man(s.wait_h)}`:''),c:cc,cl:cc,ch:cc});}
   else if(lng&&dir=='입항'&&!warn)T.push({n:4,ok:'cond',t:'접안 예정 선석에서 하역 중 급유(1단 예약)',why:'LNG 입항선은 접안할 선석(자동차부두 등)에서 하역과 동시에 받는 것이 울산 실적의 대부분 — 선석을 입력해 1단으로 다시 판정',c:0,cl:0,ch:0});
-  else T.push({n:4,ok:(warn||!windOK)?'ok':'skip',t:'대기 후 정박지 급유',why:(!warn&&!windOK)?`특보는 없지만 ${windWhy} — 바람이 잦아들 때까지 대기(세칙: 기상으로 사고 예상 시 급유 중단)`:warn?(inWait?`입항 대기 중앙 ${medWait}h(${s.ship.startsWith('소형')?'국적선':'외국선'} 기준)를 빼고 ${waitH}h 추가 대기 × 시간당 ${man(s.wait_h)}`:`특보 해제까지 ${wrem}h 대기 × 시간당 ${man(s.wait_h)}`):'특보 없음 — 대기할 이유 없음',c:warn?waitCost:null,cl:waitCost,ch:waitCost});
+  else T.push({n:4,ok:(warn||!windOK)?'ok':'skip',t:'대기 후 정박지 급유',why:(!warn&&!windOK)?`특보는 없지만 ${windWhy} — 바람이 잦아들 때까지 대기(세칙: 기상으로 사고 예상 시 급유 중단)`:warn?(inWait?`입항 대기 중앙 ${medWait}h(${s.ship.startsWith('소형')?'국적선':'외국선'} 기준)를 빼고 ${waitH}h 추가 대기 × 시간당 ${man(s.wait_h)}`:`${alarm?'풍랑경보·태풍 — 외항대기(선박대피협의회 결정) 후 ':''}특보 해제까지 ${wrem}h 대기 × 시간당 ${man(s.wait_h)}`):'특보 없음 — 대기할 이유 없음',c:warn?waitCost:null,cl:waitCost,ch:waitCost});
   // 추천: 1→3단 순서로 첫 「가능」, 없으면 첫 「조건부」(단, 조건부가 4단보다 비쌀 때는 4단), 그래도 없으면 4단
   const t4=T[3];const cap=warn?t4.c:Infinity;let best=(lng&&dir=='입항'&&!warn)?T[3]:T.slice(0,3).find(t=>(t.ok=='ok'||t.ok=='cond')&&(t.c==null||t.c<=cap))||(t4.ok=='skip'?T.slice(0,3).find(t=>t.ok=='appr'):null)||t4;
   const alt=best.ok=='cond'&&best.n<4?(T.slice(best.n,3).find(t=>(t.ok=='ok'||t.ok=='cond')&&(t.c==null||t.c<=cap))||t4):null;
@@ -243,7 +259,7 @@ function run(){
 ${T.filter(t=>t!==best&&t.n<best.n).map(t=>`- ${t.n}단 ${t.t} 제외: ${t.why}`).join('\n')}${alt?`\n조건 불충족 시: ${alt.n}단 ${alt.t}${alt.slot?' — '+alt.slot:''}`:''}
 이의: 통지 받은 날부터 1일 이내 신청 → 공사 1일 이내 회신(조문안 제10조의3 ③), 다툼은 선석운영협의회 · 배정 로직은 공개, 급유업자와 관계없이 같은 규칙(제10조의3 ①)`;
   $('#noticeCard').style.display='block';
-  LAST={s,best,T,loc,berth,dir,fuel,ws,gu,warn,wrem};updateMap();
+  LAST={s,best,T,loc,berth,dir,fuel,ws,gu,warn,wrem,pre,pret,alarm};updateMap();
 }
 function berthTable(){
   const z=$('#zf').value,c=$('#cf').value;
@@ -252,10 +268,10 @@ function berthTable(){
 }
 function evidence(){
   const r=B.replay,E=B.econ,K=B.capacity,M=B.measures;
-  $('#kpis').innerHTML=[[fmt(r.n)+'건','벙커링 신청 재현(2022.1~2024.8)'],[r.warn_ge6h+'건','특보 6h↑ 발효일 신청(32개월)'],[K.avg_empty_slots_during_warn+'개','2025 특보 중 평균 빈 방파제 안 건화물 선석(6개 중)'],[E['중앙'].bc+'','B/C 중앙 (보수 '+E['보수'].bc+'·적극 '+E['적극'].bc+')']].map(k=>`<div class="card kpi"><div class="big">${k[0]}</div><div class="muted">${k[1]}</div></div>`).join('');
+  $('#kpis').innerHTML=[[fmt(r.n)+'건','벙커링 신청 재현(2022.1~2024.8)'],[r.warn_ge6h+'건','특보 6h↑ 발효일 신청(32개월)'],[K.avg_empty_slots_during_warn+'개','2025 특보 중 평균 빈 방파제 안 건화물 선석(6개 중, 표본 70% 기준 — 전수면 약 3.2개)'],[E['중앙'].bc+'','B/C 중앙 (몬테카를로 1만 회 B/C>1 확률 '+Math.round(B.mc.p_gt1*100)+'%, 10~90% '+B.mc.p10+'~'+B.mc.p90+')']].map(k=>`<div class="card kpi"><div class="big">${k[0]}</div><div class="muted">${k[1]}</div></div>`).join('');
   const yh=B.warn.year_h,mx=Math.max(...Object.values(yh));
   $('#warnBars').innerHTML=Object.entries(yh).map(([y,h])=>`<div style="display:flex;align-items:center;gap:8px;margin:4px 0"><span style="width:56px">${y}${y=='2026'?'*':''}</span><div class="bar" style="flex:1;height:16px"><i style="width:${h/mx*100}%"></i></div><b style="width:60px;text-align:right">${fmt(h)}h</b></div>`).join('')+`<div class="muted">* 2026은 12월 10일까지. 구간 ${B.warn.n}개, 길이 중앙 ${B.warn.med_h}h·평균 ${B.warn.mean_h}h. 특보 중 부이(외해) 풍속 10m/s·돌풍 15m/s 이하 비율 ${Math.round(M.wind_ok_in_warn*100)}%.</div>`;
-  $('#bcT').innerHTML='<table><tr><th>시나리오</th><th>B1 정박지 급유 → 하역 선석</th><th>B2 특보일 출항</th><th>B3 통과선박</th><th>B4 친환경(2030)</th><th>연 편익</th><th>NPV</th><th>B/C</th></tr>'+Object.entries(E).map(([k,v])=>`<tr><td>${k}</td><td>${man(v.B1*1e6)} (${v.B1_ships}척)</td><td>${man(v.B2*1e6)}</td><td>${man(v.B3*1e6)}</td><td>${man(v.B4_2030*1e6)}</td><td><b>${(v.benefit_yr/100).toFixed(1)}억</b></td><td>${(v.npv/100).toFixed(1)}억</td><td><b>${v.bc}</b></td></tr>`).join('')+`</table><p class="muted">실측 계수: 「가」 선석 체류 비중 ${Math.round(M.share_ga*100)}% · 이안 뒤 3h 안 다음 접안 없음 ${Math.round(M.p_free_3h_ga*100)}% · 급유선 표본의 정박지 급유 몫 ${Math.round(M.share_anch_now*100)}%(${M.bunkerer_ships_sampled}/${M.bunkerer_ships_total}척) · 특보 겹침 ${Math.round(M.overlap_ge6*100)}%. 비용: 구축 2.84억 + 위험성 평가 1.56억 + 연 0.83억.</p>`;
+  $('#bcT').innerHTML='<table><tr><th>시나리오</th><th>B1 정박지 급유 → 하역 선석</th><th>B2 특보일 출항</th><th>B3 통과선박</th><th>B4 친환경(2030)</th><th>연 편익</th><th>NPV</th><th>B/C</th></tr>'+Object.entries(E).map(([k,v])=>`<tr><td>${k}</td><td>${man(v.B1*1e6)} (${v.B1_ships}척)</td><td>${man(v.B2*1e6)}</td><td>${man(v.B3*1e6)}</td><td>${man(v.B4_2030*1e6)}</td><td><b>${(v.benefit_yr/100).toFixed(1)}억</b></td><td>${(v.npv/100).toFixed(1)}억</td><td><b>${v.bc}</b></td></tr>`).join('')+`</table><p class="muted">실측 계수: 「가」 선석 체류 비중 ${Math.round(M.share_ga*100)}% · 이안 뒤 3h 안 새 접안 없음 ${Math.round(M.p_free_3h_ga*100)}%(표본 ${Math.round(M.p_free_3h_ga_raw*100)}%를 수집률 70%로 보정) · 급유선 표본의 정박지 급유 몫 ${Math.round(M.share_anch_now*100)}% → 그중 출항 전(마지막 선석 뒤) 정박 ${Math.round(M.share_anch_out*100)}%(출항 급유 기준, 본선 항차 대조)(${M.bunkerer_ships_sampled}/${M.bunkerer_ships_total}척) · 특보 겹침 ${Math.round(M.overlap_ge6*100)}%. 비용: 구축 2.84억 + 위험성 평가 1.56억 + 연 0.83억.</p>`;
   $('#src').innerHTML='<h2>근거·자료</h2><ul>'+Object.entries(B.cost_src).map(([k,v])=>`<li><b>${k}</b> — ${v}</li>`).join('')+'<li><b>특보</b> — 기상청 API허브 wrn_met_data, 울산앞바다 S1131100, 풍랑(V)·태풍(T) 주의보 이상, 2022~2026</li><li><b>선석 점유</b> — 해양수산부 선박입출항 + 울산항만공사 선박운항정보(분 단위), 2025년 체류 36,369건</li><li><b>선석 구분</b> — 공모 붙임3-1 「항만시설 현황 및 주요 취급화물」(2024.8): 건화물 = 가 · 유류·액체화학 = 조건부 · 부이·호안·의장안벽 = 불가 · 국유(선석운영회의)/민유(전용사용자)</li><li><b>정박지 금지</b> — 울산지방해양수산청 「울산항 항만시설 운영세칙」(고시 제2026-96호) 별표: 풍랑주의보 이상 정박지 선박연료공급 금지, 기상으로 사고 예상 시 즉시 중단</li></ul>';
 }
 load();
@@ -331,10 +347,10 @@ function initMap(){
  $('#mall').onclick=()=>MAP.flyTo({center:[129.385,35.475],zoom:11.6,pitch:55,bearing:-18,duration:1600});
 }
 function curPos(R){if(R.berth){const p=pierOf(R.berth.fac);if(p)return {p,name:R.berth.fac}}const f=seaF('E1');return {p:centroid(f),name:'정박지 E1'}}
-function nearestBunk(p){let b=null,d=1e9;G.sea.features.filter(f=>f.properties.kind=='bunker').forEach(f=>{const c=f.geometry.coordinates,dd=Math.hypot((c[0]-p[0])*Math.cos(p[1]*Math.PI/180),c[1]-p[1]);if(dd<d){d=dd;b=f}});return b}
+function nearestBunk(p,s){const r=ringOf(s)[0];let b=null,d=1e9;G.sea.features.filter(f=>f.properties.kind=='bunker'&&(f.properties.name.startsWith(r)||r.startsWith(f.properties.name))).forEach(f=>{const c=f.geometry.coordinates,dd=Math.hypot((c[0]-p[0])*Math.cos(p[1]*Math.PI/180),c[1]-p[1]);if(dd<d){d=dd;b=f}});return b}
 function tgtOf(R,cur){const b=R.best;
  if(b.n==3&&b.slot)return {p:pierOf(b.slot),name:b.slot};
- if(b.n==2){if(!R.berth)return {p:cur.p,name:cur.name+' (현 위치 STS)'};const f=nearestBunk(cur.p);return {p:f.geometry.coordinates,name:'벙커링전용정박지 '+f.properties.name}}
+ if(b.n==2){if(!R.berth)return {p:cur.p,name:cur.name+' (현 위치 STS)'};const f=nearestBunk(cur.p,R.s);return {p:f.geometry.coordinates,name:'벙커링전용정박지 '+f.properties.name}}
  if(b.n==4&&R.fuel=='NH3'&&!/^2부두/.test(nm(R.loc)))return {p:pierOf('2부두 01'),name:'본항 2부두(암모니아 PTS 선례)'};
  return {p:cur.p,name:cur.name}}
 function arc(a,b,n=60){const mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2,dx=b[0]-a[0],dy=b[1]-a[1],k=.18;const c=[mx-dy*k,my+dx*k];const P=[];for(let i=0;i<=n;i++){const t=i/n,u=1-t;P.push([u*u*a[0]+2*u*t*c[0]+t*t*b[0],u*u*a[1]+2*u*t*c[1]+t*t*b[1]])}return P}
@@ -354,8 +370,8 @@ function updateMap(){if(!MREADY||!LAST)return;const R=LAST;MK.forEach(m=>m.remov
  else{let t0=null;const D=3200;const step=ts=>{if(!t0)t0=ts;const k=Math.min(1,(ts-t0)/D),i=Math.min(P.length-2,Math.floor(k*(P.length-1)));shipAt(P[i],hdOf(P[i],P[i+1]));if(k<1)ANIM=requestAnimationFrame(step)};shipAt(P[0],hdOf(P[0],P[1]));ANIM=requestAnimationFrame(step)}
  const bb=new maplibregl.LngLatBounds(cur.p,cur.p);bb.extend(tg.p);
  MAP.fitBounds(bb,{padding:{top:140,bottom:150,left:120,right:300},maxZoom:14.2,pitch:58,bearing:-22,duration:1800});
- const w=R.warn?`<span class="pill p-no">특보 중 · 남은 ${R.wrem}h</span>`:'<span class="pill p-ok">특보 없음</span>';
- $('#hud').innerHTML=`<div class="muted" style="color:#a9c3d8">이 신청의 배정</div><b>${lab}</b><div>${b.t}</div><div style="margin:4px 0">${tg.name}</div>${w}<div class="muted" style="color:#a9c3d8;margin-top:6px">외해 부이 풍속 ${R.ws}m/s · 돌풍 ${R.gu}m/s<br>선박 ${R.s.loa}m · 흘수 ${R.s.draft}m · ${fmt(R.s.dwt)}DWT</div>`}
+ const w=R.pre?`<span class="pill p-warn">예비특보 · 발효까지 ${R.pret}h</span>`:R.warn?`<span class="pill p-no">${R.alarm?'경보':'주의보'} 중 · 남은 ${R.wrem}h</span>`:'<span class="pill p-ok">특보 없음</span>';
+ $('#hud').innerHTML=`<div class="muted" style="color:#a9c3d8">이 신청의 배정</div><b>${lab}</b><div>${b.t}</div><div style="margin:4px 0">${tg.name}</div>${w}<div class="muted" style="color:#a9c3d8;margin-top:6px">판정 풍속 ${R.ws}m/s · 돌풍 ${R.gu}m/s(입력값)<br>선박 ${R.s.loa}m · 흘수 ${R.s.draft}m · ${fmt(R.s.dwt)}DWT</div>`}
 </script>
 </body>
 </html>
