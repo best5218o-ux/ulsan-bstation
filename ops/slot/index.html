@@ -167,7 +167,7 @@ async function load(){
   init();
 }
 function init(){
-  $('#ver').textContent='판 v15 2026-12-12 · 고정 자료 '+B.built+(L?' · 실시간 '+L.updated.replace('T',' ').slice(0,16):'');
+  $('#ver').textContent='판 v17 2026-12-12 · 고정 자료 '+B.built+(L?' · 실시간 '+L.updated.replace('T',' ').slice(0,16):'');
   B.ships.forEach((s,i)=>$('#ship').insertAdjacentHTML('beforeend',`<option value="${i}">${s.ship}</option>`));
   [['p0','공고 대표 드라이벌크 199.99m·13.83m·37,435GT',199.99,13.83,37435],['p1','공고 대표 PCTC 199.90m·10.00m·68,903GT',199.9,10,68903],['p2','공고 대표 가스운반선 190m·9.40m·29,729GT',190,9.4,29729]].forEach(o=>$('#ship').insertAdjacentHTML('beforeend',`<option value="${o[0]}" data-l="${o[2]}" data-d="${o[3]}" data-g="${o[4]}">${o[1]}</option>`));
   $('#ship').insertAdjacentHTML('beforeend','<option value="c">직접 입력(길이·흘수·DWT·GT)</option>');
