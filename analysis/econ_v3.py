@@ -30,7 +30,7 @@ M['wind_ok_6h_cont'] = round(sum(_cont(t) for t in _ts) / len(_ts), 3)
 R = json.load(open('analysis/slot/replay.json'))
 YEARS_DATA = 2.67          # 신청 자료 2022.1~2024.8 (32개월)
 H = dict(small=0.605, mr=1.292, pctc=4.032)   # 백만원/h (cost_table)
-MOVE = dict(small=(4.94, 6.66), mr=(7.85, 9.97), pctc=(9.18, 13.12))
+MOVE = dict(small=(5.55, 7.48), mr=(8.71, 11.27), pctc=(10.14, 14.72))   # cost_table v3(남신항 도선 구간)
 hourly_out = 0.81          # 출항 신청 GT 분포 가중 평균 시간당 선비(replay.hourly 평균, 백만원/h)
 S = {  # 보수 / 중앙 / 적극
     'share_pub': (M['share_ga'], M['share_ga'], M['share_ga']),                 # 가 선석 체류 비중(실측 24.1%)
