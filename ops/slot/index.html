@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>B-SLOT · 울산항 벙커링 위치·시간 배정 도우미</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
 :root{--ink:#0f2233;--sub:#55667a;--line:#d9e1ea;--bg:#f4f7fa;--card:#fff;--navy:#123a5c;--sea:#1f7a99;--ok:#1d8a4e;--warn:#c27a00;--no:#b3261e;--chip:#eef3f8}
@@ -41,6 +43,26 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:6px 8px;b
 .tabs button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
 .hide{display:none}
 svg text{font-family:Pretendard,sans-serif}
+.mapcard{padding:0;overflow:hidden;margin-top:14px;position:relative}
+.maphead{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.maphead h2{margin:0;font-size:16px;flex:1;min-width:260px}
+.maphead button{width:auto;margin:0;padding:6px 12px;background:#fff;color:var(--ink);border:1px solid var(--line);font-size:13px}
+.maphead button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+#map{height:560px;background:#0b1a26}
+.mlab{font:700 12px Pretendard,sans-serif;color:#fff;text-shadow:0 1px 3px #000,0 0 6px #000;white-space:nowrap;pointer-events:none}
+.mlab.small{font-size:11px;font-weight:600;opacity:.92}
+.mlab.anch{color:#bfe6ff}.mlab.bunk{color:#ffd166}
+.hidez .mlab.small{display:none}
+.tgt{background:#1d8a4e;color:#fff;border:2px solid #fff;border-radius:10px;padding:6px 10px;font:800 13px Pretendard,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.55);white-space:nowrap;transform:translateY(-8px)}
+.tgt.cond{background:#c27a00}.tgt.appr{background:#55667a}.tgt.cur{background:#123a5c}
+.tgt small{display:block;font-weight:600;font-size:11px;opacity:.9}
+.pulse{width:22px;height:22px;border-radius:50%;background:rgba(29,138,78,.9);box-shadow:0 0 0 0 rgba(29,138,78,.7);animation:pl 1.6s infinite;border:2px solid #fff}
+@keyframes pl{0%{box-shadow:0 0 0 0 rgba(255,255,255,.75)}70%{box-shadow:0 0 0 26px rgba(255,255,255,0)}100%{box-shadow:0 0 0 0 rgba(255,255,255,0)}}
+.legend{position:absolute;left:12px;bottom:12px;background:rgba(10,24,38,.82);color:#e8f0f6;border-radius:10px;padding:8px 11px;font-size:11.5px;line-height:1.6;max-width:360px;z-index:2}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.hud{position:absolute;right:12px;top:62px;background:rgba(10,24,38,.86);color:#fff;border-radius:10px;padding:10px 12px;font-size:12.5px;z-index:2;min-width:220px}
+.hud b{font-size:15px}
+.maplibregl-ctrl-attrib{font-size:10px}
 footer{max-width:1180px;margin:10px auto 30px;padding:0 16px;color:var(--sub);font-size:12px}
 @media(max-width:900px){.live,.grid2,.kpis{grid-template-columns:1fr}}
 </style>
@@ -91,6 +113,14 @@ footer{max-width:1180px;margin:10px auto 30px;padding:0 16px;color:var(--sub);fo
     </div>
   </section>
 
+  <section class="card mapcard">
+    <div class="maphead"><h2>위성·3D 배정 지도 <span class="muted" style="font-weight:500">— 추천 자리·지금 선박·벙커링전용정박지·항로 (울산항만공사 공식 좌표)</span></h2>
+      <button id="m3d" class="on">3D 기울기</button><button id="mbld" class="on">건물 3D</button><button id="mship" class="on">지금 선박</button><button id="mall">항만 전체</button></div>
+    <div id="map"></div>
+    <div class="hud" id="hud"></div>
+    <div class="legend"><b>범례</b> <span style="opacity:.8">· 부두 기둥을 누르면 그 선석으로 다시 판정</span><br><i style="background:#2bb673"></i>선석 가 <i style="background:#f0a020"></i>조건부 <i style="background:#e0483e"></i>불가 — 기둥 높이 = 2025 점유율 · 위치 = 공사 공식 부두 대표 좌표<br><i style="background:#7fd4ff"></i>★ 방파제 안 계류 슬롯 후보 <i style="background:#ffd166;border-radius:50%"></i>벙커링전용정박지(B)<br><i style="background:#9fb6c9"></i>정박지(E·M) <i style="background:#fff;height:3px"></i>항로 <i style="background:#ff9fb0;height:3px"></i>보고선 · 회색 선박 = 지금 신고된 선박(크기는 GT로 어림, 표시용)<br><span style="opacity:.8">위성: Esri World Imagery · 건물: OpenStreetMap(OpenFreeMap) · 좌표: 울산항만공사 15155218·15155214·15167660·15155211</span></div>
+  </section>
+
   <div class="tabs">
     <button class="on" data-t="t1">지금 선석·정박지</button>
     <button data-t="t2">선석 빈 시간 지도(2025 실측)</button>
@@ -113,20 +143,21 @@ footer{max-width:1180px;margin:10px auto 30px;padding:0 16px;color:var(--sub);fo
 <footer>자료: 기상청 API허브(특보 wrn_met_data, 해양기상부이 kma_buoy2), 해양수산부 선박입출항정보(공공데이터포털 15006353), 울산항만공사 선박운항정보(15156628)·벙커링 신청(15132700)·선석배정(15121258). 이 화면은 제안 시연판이며 실제 배정 권한은 울산항만공사·울산지방해양수산청에 있습니다.</footer>
 <script>
 const nm=x=>(x||'').replace(/\s+/g,''), $=s=>document.querySelector(s), fmt=n=>Math.round(n).toLocaleString('ko-KR'), man=n=>(n/1e6).toFixed(1)+'백만원';
-let B,L;
+let B,L,G,MAP,MREADY=false,LAST=null,MK=[],ANIM=null;
 async function load(){
   B=await (await fetch('base.json?'+Date.now())).json();
   try{L=await (await fetch('live.json?'+Date.now())).json()}catch(e){L=null}
+  try{G=await (await fetch('geo.json?'+Date.now())).json()}catch(e){G=null}
   init();
 }
 function init(){
-  $('#ver').textContent='판 v12 2026-12-12 · 고정 자료 '+B.built+(L?' · 실시간 '+L.updated.replace('T',' ').slice(0,16):'');
+  $('#ver').textContent='판 v13 2026-12-12 · 고정 자료 '+B.built+(L?' · 실시간 '+L.updated.replace('T',' ').slice(0,16):'');
   B.ships.forEach((s,i)=>$('#ship').insertAdjacentHTML('beforeend',`<option value="${i}">${s.ship}</option>`));
   $('#loc').insertAdjacentHTML('beforeend','<option value="__anch">정박지(E1~E3·M)</option>');
   const zs=[...new Set(B.berths.map(b=>b.zone))];
   zs.forEach(z=>{const g=document.createElement('optgroup');g.label=z;B.berths.filter(b=>b.zone==z&&b.cls!='불가').forEach(b=>g.insertAdjacentHTML('beforeend',`<option value="${b.fac}">${b.fac} · ${b.cls} · ${b.cargo}</option>`));$('#loc').appendChild(g);$('#zf').insertAdjacentHTML('beforeend',`<option>${z}</option>`)});
   $('#loc').value='자동차부두 01';
-  live();berthTable();evidence();
+  live();berthTable();evidence();initMap();
   $('#go').onclick=run;['#zf','#cf'].forEach(s=>$(s).onchange=berthTable);
   $('#fuel').onchange=()=>{$('#bh').value=$('#fuel').value=='oil'?3:10};
   document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x==b));['t1','t2','t3','t4'].forEach(t=>$('#'+t).classList.toggle('hide',t!=b.dataset.t))});
@@ -211,6 +242,7 @@ function run(){
 ${T.filter(t=>t!==best&&t.n<best.n).map(t=>`- ${t.n}단 ${t.t} 제외: ${t.why}`).join('\n')}${alt?`\n조건 불충족 시: ${alt.n}단 ${alt.t}${alt.slot?' — '+alt.slot:''}`:''}
 이의: 통지 받은 날부터 1일 이내 신청 → 공사 1일 이내 회신(조문안 제10조의3 ③), 다툼은 선석운영협의회 · 배정 로직은 공개, 급유업자와 관계없이 같은 규칙(제10조의3 ①)`;
   $('#noticeCard').style.display='block';
+  LAST={s,best,T,loc,berth,dir,fuel,ws,gu,warn,wrem};updateMap();
 }
 function berthTable(){
   const z=$('#zf').value,c=$('#cf').value;
@@ -226,6 +258,103 @@ function evidence(){
   $('#src').innerHTML='<h2>근거·자료</h2><ul>'+Object.entries(B.cost_src).map(([k,v])=>`<li><b>${k}</b> — ${v}</li>`).join('')+'<li><b>특보</b> — 기상청 API허브 wrn_met_data, 울산앞바다 S1131100, 풍랑(V)·태풍(T) 주의보 이상, 2022~2026</li><li><b>선석 점유</b> — 해양수산부 선박입출항 + 울산항만공사 선박운항정보(분 단위), 2025년 체류 36,369건</li><li><b>선석 구분</b> — 공모 붙임3-1 「항만시설 현황 및 주요 취급화물」(2024.8): 건화물 = 가 · 유류·액체화학 = 조건부 · 부이·호안·의장안벽 = 불가 · 국유(선석운영회의)/민유(전용사용자)</li><li><b>정박지 금지</b> — 울산지방해양수산청 「울산항 항만시설 운영세칙」(고시 제2026-96호) 별표: 풍랑주의보 이상 정박지 선박연료공급 금지, 기상으로 사고 예상 시 즉시 중단</li></ul>';
 }
 load();
+/* ===== 위성·3D 배정 지도 ===== */
+const M2D=111320;
+function off(lon,lat,dx,dy){return [lon+dx/(M2D*Math.cos(lat*Math.PI/180)),lat+dy/M2D]}
+function circ(lon,lat,r,n=20){const c=[];for(let i=0;i<=n;i++){const a=i/n*2*Math.PI;c.push(off(lon,lat,r*Math.cos(a),r*Math.sin(a)))}return [c]}
+function hull3d(lon,lat,len,beam,hd){const h=hd*Math.PI/180,P=[[-.5,-.5],[.36,-.5],[.5,0],[.36,.5],[-.5,.5],[-.5,-.5]];
+ return [P.map(([u,v])=>{const x=u*len,y=v*beam;return off(lon,lat,x*Math.sin(h)+y*Math.cos(h),x*Math.cos(h)-y*Math.sin(h))})]}
+const CLR={'가':'#2bb673','조건부':'#f0a020','불가':'#e0483e'};
+function pierOf(fac){if(!G)return null;const f=nm(fac);
+ const b=G.berths.find(x=>nm(x.fac)==f);if(b)return [b.lon,b.lat];
+ const AL={'엘에스엠앤엠신항부두':'LSMNM신항부두','현대오일터미널신항1부두':'현대오일터미널신항1부두','현대오일터미널신항2부두':'현대오일터미널신항2부두'};
+ const k=AL[f]||f.replace(/0\d$/,'');const p=G.piers.find(x=>nm(x.pier)==k||nm(x.pier)==k.replace(/(\D)$/,'$1'));return p?[p.lon,p.lat]:null}
+function seaF(name){return G?G.sea.features.find(f=>f.properties.name==name):null}
+function centroid(f){if(f.geometry.type=='Point')return f.geometry.coordinates;const c=f.geometry.coordinates[0];let x=0,y=0;c.slice(0,-1).forEach(p=>{x+=p[0];y+=p[1]});return [x/(c.length-1),y/(c.length-1)]}
+function inPoly(p,ring){let ins=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const [xi,yi]=ring[i],[xj,yj]=ring[j];if(((yi>p[1])!=(yj>p[1]))&&(p[0]<(xj-xi)*(p[1]-yi)/(yj-yi)+xi))ins=!ins}return ins}
+function anchOf(fac){let m=fac.match(/B(\d)(\d)/);if(m){const f=seaF('B'+m[1]+'-'+m[2]);return f?{f,pt:true}:null}
+ m=fac.match(/정박지-([A-Z]\d)/);if(m){const f=seaF(m[1]);return f?{f,pt:f.geometry.type=='Point'}:null}return null}
+let RNG=7;function rnd(){RNG=(RNG*16807)%2147483647;return RNG/2147483647}
+function shipsGeo(){const F=[];if(!L||!G)return F;const cnt={};RNG=7;
+ (L.here||[]).forEach(h=>{const len=Math.max(60,Math.min(300,5.6*Math.pow(h.gt||1000,.33))),beam=len/6.3;let p=pierOf(h.fac),hd=0;
+  if(p){const k=p.join();const i=cnt[k]=(cnt[k]||0)+1;const a=(i*67+20)*Math.PI/180,d=90+len*.55+((i/5)|0)*120;p=off(p[0],p[1],d*Math.cos(a),d*Math.sin(a));hd=(i*67+110)%180}
+  else{const a=anchOf(h.fac);if(!a)return;if(a.pt){const c=a.f.geometry.coordinates;const i=cnt[h.fac]=(cnt[h.fac]||0)+1;p=off(c[0],c[1],i*200,0)}
+   else{const ring=a.f.geometry.coordinates[0];const xs=ring.map(q=>q[0]),ys=ring.map(q=>q[1]);for(let t=0;t<200;t++){const q=[Math.min(...xs)+rnd()*(Math.max(...xs)-Math.min(...xs)),Math.min(...ys)+rnd()*(Math.max(...ys)-Math.min(...ys))];if(inPoly(q,ring)){p=q;break}}if(!p)p=centroid(a.f)}hd=(rnd()*360)|0}
+  F.push({type:'Feature',properties:{h:Math.max(8,len/9),name:h.ship,gt:h.gt,fac:h.fac,kind:h.kind},geometry:{type:'Polygon',coordinates:hull3d(p[0],p[1],len,beam,hd)}})});return F}
+function piersGeo(){const by={};(G?G.berths:[]).forEach(b=>{const k=b.pier;const o=by[k]=by[k]||{pier:k,lon:b.lon,lat:b.lat,cls:'불가',occ:0,slot:false,n:0};
+  if(b.cls=='가'||(b.cls=='조건부'&&o.cls=='불가'))o.cls=b.cls;o.occ=Math.max(o.occ,b.occ);o.slot=o.slot||b.slot;o.n++});
+ return Object.values(by)}
+function initMap(){
+ if(!window.maplibregl||!G){$('#map').innerHTML='<div style="color:#cfe0ee;padding:20px">지도 라이브러리를 불러오지 못했습니다(네트워크). 배정 판정은 위 결과 그대로 유효합니다.</div>';return}
+ MAP=new maplibregl.Map({container:'map',center:[129.385,35.475],zoom:11.6,pitch:55,bearing:-18,maxPitch:75,antialias:true,attributionControl:{compact:true},preserveDrawingBuffer:true,
+  style:{version:8,glyphs:'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+   sources:{sat:{type:'raster',tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:18,attribution:'위성 © Esri, Maxar, Earthstar Geographics'},
+    omt:{type:'vector',url:'https://tiles.openfreemap.org/planet',attribution:'© OpenStreetMap · OpenFreeMap'},
+    dem:{type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],encoding:'terrarium',tileSize:256,maxzoom:13,attribution:'지형 Mapzen Terrarium'}},
+   layers:[{id:'sat',type:'raster',source:'sat',paint:{'raster-saturation':-.15,'raster-brightness-max':.92}}]}});
+ MAP.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'top-left');
+ MAP.addControl(new maplibregl.ScaleControl({unit:'metric'}),'bottom-right');
+ MAP.on('load',()=>{
+  try{MAP.setTerrain({source:'dem',exaggeration:1.3})}catch(e){}
+  MAP.addLayer({id:'bld',type:'fill-extrusion',source:'omt','source-layer':'building',minzoom:12.5,paint:{'fill-extrusion-color':'#d8dee6','fill-extrusion-height':['coalesce',['get','render_height'],8],'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':.72}});
+  MAP.addSource('sea',{type:'geojson',data:G.sea});
+  MAP.addLayer({id:'anchF',type:'fill',source:'sea',filter:['==',['get','kind'],'anch'],paint:{'fill-color':'#7fb8e6','fill-opacity':.13}});
+  MAP.addLayer({id:'anchL',type:'line',source:'sea',filter:['==',['get','kind'],'anch'],paint:{'line-color':'#bfe6ff','line-width':1.4,'line-dasharray':[3,2]}});
+  MAP.addLayer({id:'route',type:'line',source:'sea',filter:['==',['get','kind'],'route'],paint:{'line-color':'#ffffff','line-opacity':.75,'line-width':1.6,'line-dasharray':[4,3]}});
+  MAP.addLayer({id:'rep',type:'line',source:'sea',filter:['==',['get','kind'],'report'],paint:{'line-color':'#ff9fb0','line-opacity':.6,'line-width':1.2}});
+  MAP.addLayer({id:'bunk',type:'circle',source:'sea',filter:['==',['get','kind'],'bunker'],paint:{'circle-radius':9,'circle-color':'#ffd166','circle-opacity':.9,'circle-stroke-color':'#3a2a00','circle-stroke-width':2}});
+  const PI=piersGeo();
+  MAP.addSource('piers',{type:'geojson',data:{type:'FeatureCollection',features:PI.map(o=>({type:'Feature',properties:{c:CLR[o.cls],h:25+o.occ*1.5,slot:o.slot,pier:o.pier},geometry:{type:'Polygon',coordinates:circ(o.lon,o.lat,o.slot?70:55)}}))}});
+  MAP.addLayer({id:'pierX',type:'fill-extrusion',source:'piers',paint:{'fill-extrusion-color':['get','c'],'fill-extrusion-height':['get','h'],'fill-extrusion-opacity':.88}});
+  MAP.addSource('slotR',{type:'geojson',data:{type:'FeatureCollection',features:PI.filter(o=>o.slot).map(o=>({type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:circ(o.lon,o.lat,120,32)}}))}});
+  MAP.addLayer({id:'slotR',type:'line',source:'slotR',paint:{'line-color':'#7fd4ff','line-width':3}});
+  MAP.addSource('ships',{type:'geojson',data:{type:'FeatureCollection',features:shipsGeo()}});
+  MAP.addLayer({id:'ships',type:'fill-extrusion',source:'ships',paint:{'fill-extrusion-color':'#c9d3dc','fill-extrusion-height':['get','h'],'fill-extrusion-opacity':.95}});
+  MAP.addSource('path',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
+  MAP.addLayer({id:'pathG',type:'line',source:'path',paint:{'line-color':'#2bf0a0','line-width':9,'line-blur':6,'line-opacity':.55}});
+  MAP.addLayer({id:'path',type:'line',source:'path',paint:{'line-color':'#eafff5','line-width':3,'line-dasharray':[2,1.5]}});
+  MAP.addSource('me',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
+  MAP.addLayer({id:'me',type:'fill-extrusion',source:'me',paint:{'fill-extrusion-color':['get','c'],'fill-extrusion-height':['get','h'],'fill-extrusion-opacity':1}});
+  G.sea.features.filter(f=>f.properties.kind=='anch'||f.properties.kind=='bunker').forEach(f=>{const e=document.createElement('div');e.className='mlab '+(f.properties.kind=='bunker'?'bunk':'anch');e.textContent=f.properties.kind=='bunker'?'벙커링전용 '+f.properties.name:'정박지 '+f.properties.name;new maplibregl.Marker({element:e,anchor:'bottom',offset:[0,-10]}).setLngLat(centroid(f)).addTo(MAP)});
+  PI.forEach(o=>{const e=document.createElement('div');e.className='mlab small';e.textContent=(o.slot?'★ ':'')+o.pier;new maplibregl.Marker({element:e,anchor:'top',offset:[0,8]}).setLngLat([o.lon,o.lat]).addTo(MAP)});
+  const zc=()=>$('#map').classList.toggle('hidez',MAP.getZoom()<13.2);MAP.on('zoom',zc);zc();
+  const pop=new maplibregl.Popup({closeButton:false,closeOnClick:false,offset:12});
+  MAP.on('mousemove','ships',e=>{const q=e.features[0].properties;MAP.getCanvas().style.cursor='pointer';pop.setLngLat(e.lngLat).setHTML(`<b>${q.name}</b><br>${q.kind} · ${fmt(q.gt)}GT<br>${q.fac}`).addTo(MAP)});
+  MAP.on('mouseleave','ships',()=>{MAP.getCanvas().style.cursor='';pop.remove()});
+  MAP.on('click','pierX',e=>{const pr=e.features[0].properties.pier;const o=[...$('#loc').options].find(x=>G.berths.some(b=>b.pier==pr&&nm(b.fac)==nm(x.value)));if(o){$('#loc').value=o.value;run()}});
+  MAP.on('mouseenter','pierX',()=>MAP.getCanvas().style.cursor='pointer');MAP.on('mouseleave','pierX',()=>MAP.getCanvas().style.cursor='');
+  MREADY=true;updateMap()});
+ $('#m3d').onclick=e=>{const on=e.target.classList.toggle('on');MAP.easeTo({pitch:on?55:0,bearing:on?-18:0,duration:900})};
+ $('#mbld').onclick=e=>{const on=e.target.classList.toggle('on');MAP.setLayoutProperty('bld','visibility',on?'visible':'none')};
+ $('#mship').onclick=e=>{const on=e.target.classList.toggle('on');MAP.setLayoutProperty('ships','visibility',on?'visible':'none')};
+ $('#mall').onclick=()=>MAP.flyTo({center:[129.385,35.475],zoom:11.6,pitch:55,bearing:-18,duration:1600});
+}
+function curPos(R){if(R.berth){const p=pierOf(R.berth.fac);if(p)return {p,name:R.berth.fac}}const f=seaF('E1');return {p:centroid(f),name:'정박지 E1'}}
+function nearestBunk(p){let b=null,d=1e9;G.sea.features.filter(f=>f.properties.kind=='bunker').forEach(f=>{const c=f.geometry.coordinates,dd=Math.hypot((c[0]-p[0])*Math.cos(p[1]*Math.PI/180),c[1]-p[1]);if(dd<d){d=dd;b=f}});return b}
+function tgtOf(R,cur){const b=R.best;
+ if(b.n==3&&b.slot)return {p:pierOf(b.slot),name:b.slot};
+ if(b.n==2){if(!R.berth)return {p:cur.p,name:cur.name+' (현 위치 STS)'};const f=nearestBunk(cur.p);return {p:f.geometry.coordinates,name:'벙커링전용정박지 '+f.properties.name}}
+ if(b.n==4&&R.fuel=='NH3'&&!/^2부두/.test(nm(R.loc)))return {p:pierOf('2부두 01'),name:'본항 2부두(암모니아 PTS 선례)'};
+ return {p:cur.p,name:cur.name}}
+function arc(a,b,n=60){const mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2,dx=b[0]-a[0],dy=b[1]-a[1],k=.18;const c=[mx-dy*k,my+dx*k];const P=[];for(let i=0;i<=n;i++){const t=i/n,u=1-t;P.push([u*u*a[0]+2*u*t*c[0]+t*t*b[0],u*u*a[1]+2*u*t*c[1]+t*t*b[1]])}return P}
+function updateMap(){if(!MREADY||!LAST)return;const R=LAST;MK.forEach(m=>m.remove());MK=[];if(ANIM)cancelAnimationFrame(ANIM);
+ const cur=curPos(R),tg=tgtOf(R,cur);if(!tg.p)return;const b=R.best,cls=b.ok=='appr'?'appr':(b.ok=='cond'?'cond':'');
+ const len=R.s.loa,beam=len/6.3,same=Math.hypot(tg.p[0]-cur.p[0],tg.p[1]-cur.p[1])<1e-4;
+ const lab=b.ok=='appr'?'배정 보류 · 후보 '+b.n+'단':'추천 '+b.n+'단'+(b.ok=='cond'?' (조건부)':'');
+ const e=document.createElement('div');e.className='tgt '+cls;e.innerHTML=`${lab} — ${b.t}<small>${tg.name} · 추가 비용 ${b.c==null?'—':man(b.c)}</small>`;
+ MK.push(new maplibregl.Marker({element:e,anchor:'bottom',offset:[0,-34]}).setLngLat(tg.p).addTo(MAP));
+ const pu=document.createElement('div');pu.className='pulse';if(cls=='cond')pu.style.background='rgba(194,122,0,.95)';if(cls=='appr')pu.style.background='rgba(85,102,122,.95)';MK.push(new maplibregl.Marker({element:pu}).setLngLat(tg.p).addTo(MAP));
+ if(!same){const c=document.createElement('div');c.className='tgt cur';c.innerHTML=`지금 위치<small>${cur.name}</small>`;MK.push(new maplibregl.Marker({element:c,anchor:'bottom',offset:[0,-20]}).setLngLat(cur.p).addTo(MAP))}
+ const P=same?[]:arc(cur.p,tg.p);MAP.getSource('path').setData({type:'FeatureCollection',features:same?[]:[{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:P}}]});
+ const col=cls=='cond'?'#ffb020':(cls=='appr'?'#a9b6c4':'#2bf0a0');
+ const shipAt=(q,hd)=>MAP.getSource('me').setData({type:'FeatureCollection',features:[{type:'Feature',properties:{c:col,h:Math.max(14,len/7)},geometry:{type:'Polygon',coordinates:hull3d(q[0],q[1],len,beam,hd)}},{type:'Feature',properties:{c:col,h:4},geometry:{type:'Polygon',coordinates:circ(tg.p[0],tg.p[1],len*.9,40)}}]});
+ const hdOf=(a,c)=>Math.atan2((c[0]-a[0])*Math.cos(a[1]*Math.PI/180),c[1]-a[1])*180/Math.PI;
+ if(same)shipAt(off(tg.p[0],tg.p[1],0,-len*.6),80);
+ else{let t0=null;const D=3200;const step=ts=>{if(!t0)t0=ts;const k=Math.min(1,(ts-t0)/D),i=Math.min(P.length-2,Math.floor(k*(P.length-1)));shipAt(P[i],hdOf(P[i],P[i+1]));if(k<1)ANIM=requestAnimationFrame(step)};shipAt(P[0],hdOf(P[0],P[1]));ANIM=requestAnimationFrame(step)}
+ const bb=new maplibregl.LngLatBounds(cur.p,cur.p);bb.extend(tg.p);
+ MAP.fitBounds(bb,{padding:{top:140,bottom:150,left:120,right:300},maxZoom:14.2,pitch:58,bearing:-22,duration:1800});
+ const w=R.warn?`<span class="pill p-no">특보 중 · 남은 ${R.wrem}h</span>`:'<span class="pill p-ok">특보 없음</span>';
+ $('#hud').innerHTML=`<div class="muted" style="color:#a9c3d8">이 신청의 배정</div><b>${lab}</b><div>${b.t}</div><div style="margin:4px 0">${tg.name}</div>${w}<div class="muted" style="color:#a9c3d8;margin-top:6px">외해 부이 풍속 ${R.ws}m/s · 돌풍 ${R.gu}m/s<br>선박 ${R.s.loa}m · 흘수 ${R.s.draft}m · ${fmt(R.s.dwt)}DWT</div>`}
 </script>
 </body>
 </html>
