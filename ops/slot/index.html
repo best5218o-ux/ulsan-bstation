@@ -222,7 +222,7 @@ function run(){
   if(dir=='통과'||!berth){T.push({n:1,ok:'no',t:'하역 선석 동시작업',why:dir=='통과'?'하역이 없는 통과선박':'지금 정박지에 있음 — 하역 선석이 없음',c:null})}
   else{const ext=Math.max(0,bh-cargo);let c=s.ext6/6*ext;let why=`${berth.fac} · ${berth.cls} (${berth.cargo}, ${berth.owner})`;let ok=berth.cls=='가'?'ok':(berth.cls=='조건부'?'cond':'no');
     why+=ext>0?` · 하역보다 급유가 ${ext}h 길어 접안 연장 — 운영규정 제16조② 즉시 이안의 예외(세부기준)로 사장 통보`:' · 남은 하역 시간 안에 끝남 — 접안 연장 없음';
-    if(nxt!=null&&nxt<ext+0.5){ok='no';why+=` · 다음 선박 접안 ${nxt}h 후 — 연장 불가`}else if(nxt==null&&ext>0){why+=' · 다음 접안 예정 미입력 — 선석운영회의 배정표 확인 전까지 조건부';if(ok=='ok')ok='cond';}
+    if(nxt!=null&&nxt<Math.max(cargo,bh)+0.5){ok='no';why+=` · 다음 선박 접안 지금부터 ${nxt}h 후 < 하역·급유 종료 ${Math.max(cargo,bh)}h + 0.5h — 이 선석에서 급유 불가`}else if(nxt==null&&ext>0){why+=' · 다음 접안 예정 미입력 — 선석운영회의 배정표 확인 전까지 조건부';if(ok=='ok')ok='cond';}
     if(berth.cls=='조건부')why+=' · 위험물 선석: 인접 이격·ESD·운영사 동의·해수청 자체안전관리계획 확인';
     if(berth.owner=='민유'){why+=' · 전용부두(제9조) — 전용사용자 동의';if(ok=='ok')ok='cond';}
     if(/컨테이너|컨부두/.test(berth.fac)){why+=' · 컨테이너 터미널 운영사(TOC) 동의 — 크레인·야드 작업 간섭 확인';if(ok=='ok')ok='cond';}
@@ -232,7 +232,7 @@ function run(){
     if(eco&&fuel=='LNG'){if(/자동차부두/.test(berth.fac))why+=' · LNG: 2026.2 이 부두 하역 중 공급(1,375t·10h) 선례 조건 — 이후 입출항 대조 6회 중 대부분 자동차부두';else if(/북방파제/.test(berth.fac)){why+=' · LNG: 현 선석에서 STS — 이동 없음(2026.8.8 이 부두 850t 선례)';if(ok=='ok')ok='cond';}else{why+=' · LNG 하역 중 공급 선례는 자동차부두뿐 — 이 선석은 위험성 평가·해수청 개별 승인 전엔 추천하지 않음';if(ok!='no')ok='appr';}}
     if(lng0&&act&&ok!='no'){ok='appr';why+=' · 특보 중: LNG 하역 선석 선례(2026.2)는 특보 없던 날 — 기상 악화 시 위험물 하역 중지 판단(선박입출항법 제34조③)이 해수청에 있어 개별 승인 전엔 추천하지 않음';}
     if(fuel=='oil')why+=' · 접안료 70% 감면은 황 0.1% 미만 연료유만';
-    if(!windOK&&ok!='no'){ok='no';why=`기상 한계 초과 — ${windWhy} · 세칙: 기상으로 사고 예상 시 급유 중단`}
+    if(!windOK&&ok!='no'){if(fuel=='oil'&&ws<14&&gu<20){why+=` · 일반 연료: 日 LNG 기준(풍속 ${wlim}m/s)은 걸지 않음 — 선장·터미널·급유업자 판단(풍속 14m/s 이상이면 중단), 현장 풍속 ${ws}m/s`;if(ok=='ok')ok='cond';}else{ok='no';why=`기상 한계 초과 — ${windWhy} · 세칙: 기상으로 사고 예상 시 급유 중단`}}
     if(/^SK/.test(nm(berth.fac))){ok='no';c=null;why=`${berth.fac} · SK 터미널 규정: SK 부두·돌핀·부이에 정박 중 부선 급유 금지, 6·7·8부두는 송유관 공급만 가능(SK 울산 터미널 입항 안내) — 부선 급유는 정박지(②)로`}
     if(!berth.depth&&ok!='no'){why+=' · 이 선석은 운영규정 별표2 제원 미등록(민간·소형 시설) — 길이·수심 확인 전까지 조건부';if(ok=='ok')ok='cond';}
     if(dir=='입항'&&berth.depth&&(s.draft*1.1>berth.depth||(berth.dwt&&s.dwt>berth.dwt)||(berth.len&&s.loa*1.1>berth.len))){ok='no';c=null;why=(/^SK/.test(nm(berth.fac))?why+' · ':'')+`입력한 선박(길이 ${s.loa}m·흘수 ${s.draft}m·${fmt(s.dwt)}DWT)은 ${berth.fac}(선석 길이 ${berth.len}m·계획수심 ${berth.depth}m·최대 ${fmt(berth.dwt)}DWT, 운영규정 별표2, 길이·흘수 여유 10%)에 접안할 수 없다 — 실제 접안 선박의 제원으로 다시 넣어야 한다`}

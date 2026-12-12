@@ -1,0 +1,398 @@
+{
+ "measures": {
+  "stays_2025": 36369,
+  "share_ga": 0.241,
+  "p_free_3h_ga": 0.793,
+  "p_free_3h_cond": 0.539,
+  "overlap_ge6": 0.661,
+  "buoy_obs_in_warn": 5399,
+  "wind_ok_in_warn": 0.374,
+  "wind_ok_in_warn_night8": 0.153,
+  "bunkerer_ships_sampled": 26,
+  "bunkerer_ships_total": 26,
+  "bunkerer_callsign_years": 47,
+  "bunkerer_berth_visits": 519,
+  "bunkerer_anch_visits": 501,
+  "bunkerer_dalpo_visits": 113,
+  "share_anch_now": 0.491,
+  "share_anch_now_ex_dalpo": 0.552,
+  "slot_gaps_ge12_overlapping_warn6h_2025": 114,
+  "ts_gaps_ge12_overlapping_warn6h_2025": 83,
+  "slot_gaps_by_fac_2025": {
+   "신항남방파제T/S부두 02": 22,
+   "신항북방파제T/S부두 02": 21,
+   "신항남방파제T/S부두 01": 23,
+   "신항북방파제T/S부두 01": 17,
+   "신항일반부두01": 18,
+   "신항컨테이너부두01": 19,
+   "신항컨테이너부두04": 24,
+   "신항컨테이너부두03": 24,
+   "신항컨테이너부두02": 27,
+   "신항일반부두02": 2
+  },
+  "ts_gap_warn_hours_2025": 1798,
+  "slot_gap_warn_hours_2025": 2795,
+  "warn_hours_2025": 760,
+  "p_free_3h_ga_raw": 0.85,
+  "p_free_3h_cond_raw": 0.649,
+  "sk_share_cond": 0.304,
+  "share_anch_out": 0.22,
+  "share_anch_out_lo": 0.151,
+  "share_anch_out_single": 0.255,
+  "share_anch_out_hi": 0.363,
+  "asos152_hours_in_warn": 2639,
+  "wind_ok_berth_buoy": 0.066,
+  "wind_ok_berth_asos": 0.833,
+  "wind_ok_move_buoy": 0.037,
+  "wind_ok_move_asos": 0.324,
+  "move_only_ok": 0.324,
+  "wind_ok_berth_buoy_pt": 0.25,
+  "wind_ok_move_buoy_pt": 0.195,
+  "p_bind": 0.205,
+  "p_bind_lo": 0.143,
+  "p_bind_alt": 0.326,
+  "p_bind_ci": [
+   0.12,
+   0.326
+  ],
+  "p_bind_two_ci": [
+   0.071,
+   0.246
+  ],
+  "bound_ga": 0.061,
+  "bound_cond": 0.667,
+  "bound_n": 33,
+  "simops_share": 0.15,
+  "anch_out_2025": 930,
+  "anch_out_2025_months": 10.39,
+  "anch_out_per_yr": 1074
+ },
+ "assume": {
+  "share_pub": [
+   0.241,
+   0.241,
+   0.241
+  ],
+  "q_cond": [
+   0.209,
+   0.348,
+   0.418
+  ],
+  "adopt": [
+   0.6,
+   0.8,
+   1.0
+  ],
+  "share_anch": [
+   0.151,
+   0.22,
+   0.363
+  ],
+  "p_free": [
+   0.714,
+   0.793,
+   0.85
+  ],
+  "p_bind": [
+   0.143,
+   0.205,
+   0.326
+  ],
+  "s_simops": [
+   0.05,
+   0.15,
+   0.3
+  ],
+  "saved_sim": [
+   5.0,
+   5.0,
+   5.0
+  ],
+  "saved_ext": [
+   1.0,
+   1.5,
+   2.0
+  ],
+  "overlap": [
+   0.56185,
+   0.661,
+   0.661
+  ],
+  "depart": [
+   0.54,
+   0.65,
+   0.75
+  ],
+  "wind_ok_berth": [
+   0.066,
+   0.158,
+   0.25
+  ],
+  "wind_ok": [
+   0.037,
+   0.116,
+   0.195
+  ],
+  "warn_rem": [
+   8.0,
+   15.0,
+   23.0
+  ],
+  "eco_2030": [
+   15,
+   30,
+   60
+  ],
+  "eco_block": [
+   0.087,
+   0.087,
+   0.087
+  ]
+ },
+ "cost": {
+  "capex": 315.1,
+  "risk_assess": 158.5,
+  "om": 47.265,
+  "staff": 40
+ },
+ "scen": {
+  "보수": {
+   "B1": 24,
+   "B1_ships": 18,
+   "B2": 1,
+   "B2_ships": 0,
+   "B3": 0,
+   "B4_2030": 0,
+   "benefit_yr": 25,
+   "ship_h_yr": 24,
+   "ships_yr": 18,
+   "real_benefit_yr": 15,
+   "real_ships_yr": 11,
+   "real_ship_h_yr": 15,
+   "share_B1": 0.97,
+   "share_B3B4": 0.005,
+   "pv_benefit": 110,
+   "pv_cost": 1164,
+   "npv": -1054,
+   "bc": 0.09,
+   "pv_cost_rule": 475,
+   "npv_rule": -365,
+   "bc_rule": 0.23
+  },
+  "중앙": {
+   "B1": 98,
+   "B1_ships": 42,
+   "B2": 6,
+   "B2_ships": 0,
+   "B3": 1,
+   "B4_2030": 5,
+   "benefit_yr": 110,
+   "ship_h_yr": 103,
+   "ships_yr": 43,
+   "real_benefit_yr": 89,
+   "real_ships_yr": 34,
+   "real_ship_h_yr": 83,
+   "share_B1": 0.89,
+   "share_B3B4": 0.059,
+   "pv_benefit": 656,
+   "pv_cost": 1164,
+   "npv": -508,
+   "bc": 0.56,
+   "pv_cost_rule": 475,
+   "npv_rule": 181,
+   "bc_rule": 1.38
+  },
+  "적극": {
+   "B1": 284,
+   "B1_ships": 88,
+   "B2": 32,
+   "B2_ships": 1,
+   "B3": 7,
+   "B4_2030": 36,
+   "benefit_yr": 360,
+   "ship_h_yr": 315,
+   "ships_yr": 89,
+   "real_benefit_yr": 360,
+   "real_ships_yr": 89,
+   "real_ship_h_yr": 315,
+   "share_B1": 0.79,
+   "share_B3B4": 0.12,
+   "pv_benefit": 2623,
+   "pv_cost": 1164,
+   "npv": 1459,
+   "bc": 2.25,
+   "pv_cost_rule": 475,
+   "npv_rule": 2148,
+   "bc_rule": 5.52
+  }
+ },
+ "grid_bosu": {
+  "0.6|0.0": 0.04,
+  "0.6|0.15": 0.08,
+  "0.6|0.3": 0.12,
+  "0.6|0.5": 0.18,
+  "0.8|0.0": 0.05,
+  "0.8|0.15": 0.1,
+  "0.8|0.3": 0.16,
+  "0.8|0.5": 0.24,
+  "1.0|0.0": 0.06,
+  "1.0|0.15": 0.13,
+  "1.0|0.3": 0.2,
+  "1.0|0.5": 0.29
+ },
+ "breakeven_bosu": {
+  "adopt_at_q30": 3.0,
+  "q_at_adopt60": 3.0,
+  "adopt_at_q0": 5.0
+ },
+ "grid_mid": {
+  "0.4|0.0": 0.1,
+  "0.4|0.15": 0.18,
+  "0.4|0.3": 0.27,
+  "0.4|0.5": 0.38,
+  "0.6|0.0": 0.14,
+  "0.6|0.15": 0.26,
+  "0.6|0.3": 0.39,
+  "0.6|0.5": 0.56,
+  "0.8|0.0": 0.17,
+  "0.8|0.15": 0.34,
+  "0.8|0.3": 0.51,
+  "0.8|0.5": 0.73,
+  "1.0|0.0": 0.21,
+  "1.0|0.15": 0.42,
+  "1.0|0.3": 0.63,
+  "1.0|0.5": 0.91
+ },
+ "breakeven_mid": {
+  "adopt_at_q_mid": 1.44,
+  "adopt_at_q0": 5.0,
+  "p_bind_at_mid": 0.37
+ },
+ "mc": {
+  "n": 10000,
+  "p_gt1": 0.015,
+  "p10": 0.43,
+  "p50": 0.59,
+  "p90": 0.82
+ },
+ "mc_wide": {
+  "n": 10000,
+  "p_gt1": 0.004,
+  "p10": 0.28,
+  "p50": 0.45,
+  "p90": 0.69
+ },
+ "self_berth_unavail": {
+  "보수": 0.75,
+  "중앙": 0.67,
+  "적극": 0.61
+ },
+ "sens_mid": {
+  "p_bind=0.12": 0.34,
+  "p_bind=0.326": 0.88,
+  "s_simops=0.05": 0.43,
+  "s_simops=0.3": 0.77,
+  "s_simops=0.5": 1.04,
+  "adopt=0.3": 0.23,
+  "adopt=0.5": 0.36
+ },
+ "grid_rule": {
+  "0.4|0.0": 0.25,
+  "0.4|0.15": 0.45,
+  "0.4|0.3": 0.66,
+  "0.4|0.5": 0.93,
+  "0.6|0.0": 0.34,
+  "0.6|0.15": 0.65,
+  "0.6|0.3": 0.95,
+  "0.6|0.5": 1.37,
+  "0.8|0.0": 0.42,
+  "0.8|0.15": 0.84,
+  "0.8|0.3": 1.25,
+  "0.8|0.5": 1.8,
+  "1.0|0.0": 0.51,
+  "1.0|0.15": 1.03,
+  "1.0|0.3": 1.54,
+  "1.0|0.5": 2.23
+ },
+ "breakeven_rule": {
+  "adopt": 0.564,
+  "p_bind": 0.144,
+  "s_simops": 0.034
+ },
+ "mc_rule": {
+  "n": 10000,
+  "p_gt1": 0.727,
+  "p10": 0.79,
+  "p50": 1.24,
+  "p90": 1.85
+ },
+ "bc1_benefit_cut": -0.77,
+ "capacity": {
+  "slot_windows_warn_2025": 114,
+  "slot_berth_hours_empty_in_warn": 2795,
+  "warn_hours_2025": 760,
+  "avg_empty_slots_during_warn": 3.7,
+  "avg_empty_slots_full": 3.0,
+  "warn_day_requests_per_yr": 151,
+  "wind_ok": 0.116,
+  "req_ge6h": 403,
+  "req_by": {
+   "입항|small": 101,
+   "출항|mid": 62,
+   "출항|small": 160,
+   "입항|mid": 35,
+   "출항|large": 15,
+   "입항|large": 7,
+   "통과|mid": 13,
+   "통과|large": 2,
+   "통과|small": 8
+  },
+  "demand_by": {
+   "입항|small": 2.9,
+   "출항|mid": 1.2,
+   "출항|small": 3.1,
+   "입항|mid": 1.0,
+   "출항|large": 0.3,
+   "입항|large": 0.2,
+   "통과|mid": 0.3,
+   "통과|large": 0.0,
+   "통과|small": 0.2
+  },
+  "need": {
+   "small": 6.2,
+   "mid": 2.5,
+   "large": 0.5
+  },
+  "demand_movable": 9,
+  "demand_out": 5,
+  "share_mid": 0.27,
+  "supply": {
+   "general": 20,
+   "container": 94,
+   "ts_south": 45,
+   "ts_north": 38
+  },
+  "supply_wind": {
+   "general": 2.3,
+   "container": 10.9,
+   "ts_south": 5.2,
+   "ts_north": 4.4
+  },
+  "container_share": 0.82,
+  "small_use_noconsent": 2.7,
+  "small_use_all": 0.4,
+  "small_use_all_lg": 0.43,
+  "mid_use": 0.48,
+  "mid_use_q": 0.96,
+  "q_cond": 0.5,
+  "large_need": 0.5
+ },
+ "anchor_dur": {
+  "n": 454,
+  "med": 2.1,
+  "lt6": 0.89,
+  "ships": 26,
+  "callsign_years": 47,
+  "callsign_years_possible": 52
+ }
+}
