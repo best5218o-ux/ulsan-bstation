@@ -118,7 +118,7 @@ footer{max-width:1180px;margin:10px auto 30px;padding:0 16px;color:var(--sub);fo
       <button id="m3d" class="on">3D 기울기</button><button id="mbld" class="on">건물 3D</button><button id="mship" class="on">지금 선박</button><button id="mall">항만 전체</button></div>
     <div id="map"></div>
     <div class="hud" id="hud"></div>
-    <div class="legend"><b>범례</b> <span style="opacity:.8">· 부두 기둥을 누르면 그 선석으로 다시 판정</span><br><i style="background:#2bb673"></i>선석 가 <i style="background:#f0a020"></i>조건부 <i style="background:#e0483e"></i>불가 — 기둥 높이 = 2025 점유율 · 위치 = 공사 공식 부두 대표 좌표<br><i style="background:#7fd4ff"></i>★ 방파제 안 계류 슬롯 후보 <i style="background:#ffd166;border-radius:50%"></i>벙커링전용정박지(B)<br><i style="background:#9fb6c9"></i>정박지(E·M) <i style="background:#fff;height:3px"></i>항로 <i style="background:#ff9fb0;height:3px"></i>보고선 · 회색 선박 = 지금 신고된 선박(크기는 GT로 어림, 표시용)<br><span style="opacity:.8">위성: Esri World Imagery · 건물: OpenStreetMap(OpenFreeMap) · 좌표: 울산항만공사 15155218·15155214·15167660·15155211</span></div>
+    <div class="legend"><b>범례</b> <span style="opacity:.8">· 부두 기둥을 누르면 그 선석으로 다시 판정</span><br><i style="background:#2bb673"></i>선석 가 <i style="background:#f0a020"></i>조건부 <i style="background:#e0483e"></i>불가 — 기둥 높이 = 2025 점유율 · 위치 = 공사 공식 부두 대표 좌표<br><i style="background:#7fd4ff"></i>★ 방파제 안 계류 슬롯 후보 <i style="background:#ffd166;border-radius:50%"></i>벙커링전용정박지(B)<br><i style="background:#9fb6c9"></i>정박지(E·M) <i style="background:#fff;height:3px"></i>항로 <i style="background:#ff9fb0;height:3px"></i>보고선 · 회색 선박 = 지금 신고된 선박(크기는 GT로 어림) · 초록·주황 배 = 이 신청 선박(2.2배 확대 표시)<br><span style="opacity:.8">위성: Esri World Imagery · 건물: OpenStreetMap(OpenFreeMap) · 좌표: 울산항만공사 15155218·15155214·15167660·15155211</span></div>
   </section>
 
   <div class="tabs">
@@ -347,7 +347,7 @@ function updateMap(){if(!MREADY||!LAST)return;const R=LAST;MK.forEach(m=>m.remov
  if(!same){const c=document.createElement('div');c.className='tgt cur';c.innerHTML=`지금 위치<small>${cur.name}</small>`;MK.push(new maplibregl.Marker({element:c,anchor:'bottom',offset:[0,-20]}).setLngLat(cur.p).addTo(MAP))}
  const P=same?[]:arc(cur.p,tg.p);MAP.getSource('path').setData({type:'FeatureCollection',features:same?[]:[{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:P}}]});
  const col=cls=='cond'?'#ffb020':(cls=='appr'?'#a9b6c4':'#2bf0a0');
- const shipAt=(q,hd)=>MAP.getSource('me').setData({type:'FeatureCollection',features:[{type:'Feature',properties:{c:col,h:Math.max(14,len/7)},geometry:{type:'Polygon',coordinates:hull3d(q[0],q[1],len,beam,hd)}},{type:'Feature',properties:{c:col,h:4},geometry:{type:'Polygon',coordinates:circ(tg.p[0],tg.p[1],len*.9,40)}}]});
+ const shipAt=(q,hd)=>MAP.getSource('me').setData({type:'FeatureCollection',features:[{type:'Feature',properties:{c:col,h:Math.max(14,len/7)},geometry:{type:'Polygon',coordinates:hull3d(q[0],q[1],len*2.2,beam*2.2,hd)}},{type:'Feature',properties:{c:col,h:4},geometry:{type:'Polygon',coordinates:circ(tg.p[0],tg.p[1],len*.9,40)}}]});
  const hdOf=(a,c)=>Math.atan2((c[0]-a[0])*Math.cos(a[1]*Math.PI/180),c[1]-a[1])*180/Math.PI;
  if(same)shipAt(off(tg.p[0],tg.p[1],0,-len*.6),80);
  else{let t0=null;const D=3200;const step=ts=>{if(!t0)t0=ts;const k=Math.min(1,(ts-t0)/D),i=Math.min(P.length-2,Math.floor(k*(P.length-1)));shipAt(P[i],hdOf(P[i],P[i+1]));if(k<1)ANIM=requestAnimationFrame(step)};shipAt(P[0],hdOf(P[0],P[1]));ANIM=requestAnimationFrame(step)}
