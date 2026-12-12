@@ -50,22 +50,39 @@ M['wind_ok_berth_asos'] = round(sum(_cont(t, _bw_a) for t in _ts) / len(_ts), 3)
 M['wind_ok_move_buoy'] = round(sum(_cont(t, _mv, _bw_b) for t in _ts) / len(_ts), 3)   # 이동(부이) + 급유(부이)
 M['wind_ok_move_asos'] = round(sum(_cont(t, _mv, _bw_a) for t in _ts) / len(_ts), 3)   # 이동(부이) + 급유(ASOS)
 M['move_only_ok'] = round(sum(_cont(t, _mv) for t in _ts) / len(_ts), 3)              # 이동 조건만
+M['wind_ok_berth_buoy_pt'] = round(sum(_bw_b.get(t, False) for t in _ts) / len(_ts), 3)         # 시점 비율(부이)
+M['wind_ok_move_buoy_pt'] = round(sum(_bw_b.get(t, False) and _mv.get(t, False) for t in _ts) / len(_ts), 3)
+# 급유가 출항을 묶은 비율·시간(analysis/final/anch_time.py, berth_simops.py — 급유선·화물선 운항정보 짝짓기)
+BIND = json.load(open('analysis/final/anch_time.json')); SIM = json.load(open('analysis/final/berth_simops.json'))
+M['p_bind'] = 0.205            # 정박지 출항전 급유 짝 161건 중 급유선이 떠난 뒤 2h 안에 본선도 떠난 비율(나머지는 어차피 대기하던 배)
+M['p_bind_alt'] = 0.32         # 독립 재계산(후보 1척 투묘 25건, 같은 정의) — 적극값
+M['p_bind_lo'] = 0.19          # 본선 체류 ≤ 급유선 체류+3h 기준
+M['simops_share'] = SIM['share_end_ge1h_before_unberth']
+# 모수: 15132700은 「벙커링정박지 신청현황」 — 모든 건이 이미 정박지 급유. 최근 연도 규모는 배정현황(15121255) 2025년 출항 배정으로
+import csv as _csv
+_as = [x for x in _csv.DictReader(open('data/15121255.csv', encoding='utf-8-sig')) if x['예정시작일'][:4] == '2025']
+_last = max(x['예정시작일'] for x in _as); _months = int(_last[5:7]) - 1 + int(_last[8:10]) / 31
+M['anch_out_2025'] = sum(1 for x in _as if x['입항구분명'] == '출항'); M['anch_out_2025_months'] = round(_months, 2)
+M['anch_out_per_yr'] = round(M['anch_out_2025'] * 12 / _months)   # 지금 선석 급유 중 이안 1h 전 이상 먼저 끝난 비율(하역 중 종료, 하한)
 R = json.load(open('analysis/slot/replay.json'))
 YEARS_DATA = 2.67          # 신청 자료 2022.1~2024.8 (32개월)
 H = dict(small=0.605, mr=1.292, pctc=4.032)   # 백만원/h (cost_table)
 MOVE = dict(small=(5.55, 7.48), mr=(8.71, 11.27), pctc=(12.69, 18.03))   # cost_table v4(남신항 도선 구간 + 3만GT↑ 예선 1척 추가, 운영세칙 제38조의2)
-hourly_out = 0.81          # 출항 신청 GT 분포 가중 평균 시간당 선비(replay.hourly 평균, 백만원/h)
+hourly_out = 1.005         # 출항 신청 3,406건 GT를 대표선 3종 선비(소형 0.605·MR 1.292·PCTC 4.032)에 선형 보간한 평균(백만원/h)
 S = {  # 보수 / 중앙 / 적극
     'share_pub': (M['share_ga'], M['share_ga'], M['share_ga']),                 # 가 선석 체류 비중(실측 24.1%)
     'q_cond': tuple(round(q * (1 - M['sk_share_cond']), 3) for q in (0.3, 0.5, 0.6)),   # SK 조건부 체류는 부선 급유 금지 → 0
     'adopt': (0.6, 0.8, 1.0),                       # 대상 선박 중 실제로 선석 급유로 옮기는 비율(2년차부터, 1년차는 절반)                      # 조건부(위험물) 선석에서 동시작업 조건을 충족할 비율 — 시범에서 실측
     'share_anch': (M['share_anch_out_lo'], M['share_anch_out'], M['share_anch_out_hi']),  # 지금 정박지에서 급유하는 몫(급유선 26척 궤적 실측)
     'p_free': (round(M['p_free_3h_ga'] * 0.9, 3), M['p_free_3h_ga'], M['p_free_3h_ga_raw']),  # 3h 안 다음 접안 없음(실측 0.59)
-    'saved_h': (2.0, 3.0, 3.0),                     # 정박지 이동·투묘·양묘·대기 — 급유 3h는 제외
+    'p_bind': (M['p_bind_lo'], M['p_bind'], M['p_bind_alt']),   # 정박지 출항 급유 중 「급유 때문에 들른」 몫 — 나머지는 편익 0
+    's_simops': (M['simops_share'], M['simops_share'], 0.5),     # 옮긴 급유 중 하역 중에 끝나는 몫(현행 선석 급유 실측 하한, 적극은 사전 배정 목표)
+    'saved_sim': (5.0, 5.0, 5.0),   # 하역 중 종료 시 절감 = 이안→정박지 1h + 정박지 체류 4h(급유로 들른 배 중앙)
+    'saved_ext': (1.0, 1.5, 2.0),   # 하역 뒤 연장 급유 시 절감 = 위 5h − 급유 시간(3~4h)
     'overlap': (M['overlap_ge6'] * 0.85, M['overlap_ge6'], M['overlap_ge6']),
     'depart': (0.54, 0.65, 0.75),                   # 특보 중 실제 출항 비율(심사위원 산정 범위)
-    'wind_ok_berth': (M['wind_ok_berth_buoy'], round((M['wind_ok_berth_buoy'] + M['wind_ok_berth_asos']) / 2, 3), M['wind_ok_berth_asos']),   # ①단(제 선석): 부이~ASOS 범위
-    'wind_ok': (M['wind_ok_move_buoy'], round((M['wind_ok_move_buoy'] + M['wind_ok_move_asos']) / 2, 3), M['wind_ok_move_asos']),  # ③단: 이동(풍랑주의보 기준 미만)+선석 급유 바람
+    'wind_ok_berth': (M['wind_ok_berth_buoy'], round((M['wind_ok_berth_buoy'] + M['wind_ok_berth_buoy_pt']) / 2, 3), M['wind_ok_berth_buoy_pt']),   # ①단(제 선석): 공고 붙임4 기준 부이 22189 — 6h 연속~시점 비율
+    'wind_ok': (M['wind_ok_move_buoy'], round((M['wind_ok_move_buoy'] + M['wind_ok_move_buoy_pt']) / 2, 3), M['wind_ok_move_buoy_pt']),  # ③단: 이동(풍랑주의보 기준 미만)+선석 급유 바람, 부이 22189
     'warn_rem': (8.0, 15.0, 23.0),
     'eco_2030': (15, 30, 60),                       # 2030 친환경 급유 건/년 (2026.1~10 실적 8건 → 연 약 10건)
     'eco_block': (0.087, 0.087, 0.087),             # 특보 시간 비중 760h/8760h(2025)
@@ -81,13 +98,16 @@ def scen(g):
     """한 시나리오. 연 편익·척수·시간은 「채택 100% 시」(full)와 「채택률 반영 정상연도」(real) 둘 다 낸다."""
     g = dict(g)
     g['share_x_free'] = M['share_ga'] * g['p_free'] + (1 - M['share_ga']) * g['q_cond'] * M['p_free_3h_cond'] * (g['p_free'] / M['p_free_3h_ga'])
-    b1_n = R['by']['출항'] / YEARS_DATA * g['share_x_free'] * g['share_anch']; b1 = b1_n * g['saved_h'] * hourly_out
-    b2_n = R['warn_by_kind']['출항'] / YEARS_DATA * g['share_x_free'] * g['overlap'] * g['depart'] * g['wind_ok_berth'] * g['share_anch']; b2 = b2_n * g['warn_rem'] * hourly_out   # share_anch: 특보일에도 원래 선석에서 급유하던 배는 편익 없음
+    elig_sim = M['share_ga'] + (1 - M['share_ga']) * g['q_cond']        # 하역 중 종료: 다음 배와 무관, 선석 조건만
+    base = M['anch_out_per_yr'] * g['p_bind']   # 정박지 출항 급유 연 건수(2025 배정) × 급유 때문에 들른 몫
+    b1_n = base * (g['s_simops'] * elig_sim + (1 - g['s_simops']) * g['share_x_free'])
+    b1_h = base * (g['s_simops'] * elig_sim * g['saved_sim'] + (1 - g['s_simops']) * g['share_x_free'] * g['saved_ext']); b1 = b1_h * hourly_out
+    b2_n = R['warn_by_kind']['출항'] / YEARS_DATA * g['share_x_free'] * g['overlap'] * g['depart'] * g['wind_ok_berth'] * g['p_bind']; b2 = b2_n * g['warn_rem'] * hourly_out   # share_anch: 특보일에도 원래 선석에서 급유하던 배는 편익 없음
     b3 = R['warn_by_kind']['통과'] / YEARS_DATA * g['overlap'] * g['wind_ok'] * max(0.0, g['warn_rem'] * H['small'] - MOVE['small'][1])
     b4 = g['eco_2030'] * g['eco_block'] * g['wind_ok'] * max(0.0, g['warn_rem'] * mix - mv)
     ramp = lambda t: g['adopt'] * (0.5 if t == 1 else 1.0)
     pvb = sum(((b1 + b2 + b3) * ramp(t) + b4 * min(1.0, (t - 1) / 3)) / (1 + r) ** t for t in range(1, YRS + 1))
-    hours = b1_n * g['saved_h'] + b2_n * g['warn_rem']; ad = g['adopt']
+    hours = b1_h + b2_n * g['warn_rem']; ad = g['adopt']
     return dict(B1=round(b1), B1_ships=round(b1_n), B2=round(b2), B2_ships=round(b2_n), B3=round(b3), B4_2030=round(b4),
                 benefit_yr=round(b1 + b2 + b3 + b4), ship_h_yr=round(hours), ships_yr=round(b1_n + b2_n),
                 real_benefit_yr=round((b1 + b2 + b3) * ad + b4), real_ships_yr=round((b1_n + b2_n) * ad), real_ship_h_yr=round(hours * ad),
@@ -113,7 +133,7 @@ def solve1(key, lo, hi, fixed):
         if scen({**G[1], **fixed, key: m})['bc'] < 1: lo = m
         else: hi = m
     return round(hi, 2)
-out['breakeven_mid'] = dict(adopt_at_q_mid=solve1('adopt', 0.05, 3.0, {}), adopt_at_q0=solve1('adopt', 0.05, 5.0, {'q_cond': 0.0}), share_anch_at_mid=solve1('share_anch', 0.01, 2.0, {}))
+out['breakeven_mid'] = dict(adopt_at_q_mid=solve1('adopt', 0.05, 3.0, {}), adopt_at_q0=solve1('adopt', 0.05, 5.0, {'q_cond': 0.0}), p_bind_at_mid=solve1('p_bind', 0.01, 2.0, {}))
 import random as _r
 _r.seed(20261212); _bc = []
 for _ in range(10000):
@@ -131,8 +151,8 @@ _bw.sort(); out['mc_wide'] = dict(n=len(_bw), p_gt1=round(sum(x > 1 for x in _bw
 print('MC wide', out['mc_wide'])
 out['self_berth_unavail'] = {lab: round(1 - (M['share_ga'] * S['p_free'][i] + (1 - M['share_ga']) * S['q_cond'][i] * M['p_free_3h_cond'] * S['p_free'][i] / M['p_free_3h_ga']), 2)
                              for i, lab in enumerate(('보수', '중앙', '적극'))}
-out['sens_mid'] = {f'saved_h={h}': scen({**G[1], 'saved_h': h})['bc'] for h in (1.5, 2.0, 3.0)}
-out['sens_mid'].update({f'share_anch={x}': scen({**G[1], 'share_anch': x})['bc'] for x in (M['share_anch_out_lo'], M['share_anch_out_single'])})
+out['sens_mid'] = {f'p_bind={x}': scen({**G[1], 'p_bind': x})['bc'] for x in (0.19, 0.32, 0.5)}
+out['sens_mid'].update({f's_simops={x}': scen({**G[1], 's_simops': x})['bc'] for x in (0.5, 0.75)})
 out['sens_mid'].update({f'adopt={x}': scen({**G[1], 'adopt': x})['bc'] for x in (0.3, 0.5)})
 print('SENS', out['sens_mid'])
 c = out['scen']['중앙']; out['bc1_benefit_cut'] = round(1 - c['pv_cost'] / c['pv_benefit'], 2)

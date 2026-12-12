@@ -1,0 +1,1 @@
+{"barge_berth_visits": 522, "single_pairs": 123, "departing_pairs": 92, "median_dur_h": 3.88, "median_gap_h": 0.0, "share_end_ge1h_before_unberth": 0.315, "share_ge2h": 0.315, "share_ge0_5h": 0.326, "share_barge_left_after_unberth": 0.348, "note": "급유선 선석 접안 구간이 화물선 1척과만 겹친 경우. gap=화물선 이안 시각-급유선 이안 시각. gap>=1h면 하역 중 급유를 끝낸 것으로 봄(대리)"}

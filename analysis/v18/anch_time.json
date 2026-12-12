@@ -1,0 +1,1 @@
+{"n": 161, "ship_stay_med": 94.0, "barge_med": 2.42, "wait_before_med": 28.0, "wait_after_med": 36.0, "unberth_to_anchor_med": 1.75, "nonbunker_time_med": 90.0, "nonbunker_p25": 9.08, "nonbunker_p75": 244.08, "note": "출항 전 정박지 투묘 화물선 중 급유선 1척과만 겹친 짝. 비급유 시간 = 화물선 정박 시간 - 급유선 체류 시간(대기·준비)"}
