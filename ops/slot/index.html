@@ -160,7 +160,7 @@ function run(){
   if(dir=='통과'||!berth){T.push({n:1,ok:'no',t:'하역 선석 동시작업',why:dir=='통과'?'하역이 없는 통과선박':'지금 정박지에 있음 — 하역 선석이 없음',c:null})}
   else{const ext=Math.max(0,bh-cargo),c=s.ext6/6*ext;let why=`${berth.fac} · ${berth.cls} (${berth.cargo}, ${berth.owner})`;let ok=berth.cls=='가'?'ok':(berth.cls=='조건부'?'cond':'no');
     why+=ext>0?` · 하역보다 급유가 ${ext}h 길어 접안 연장 — 운영규정 제16조② 즉시 이안의 예외(세부기준)로 사장 통보`:' · 남은 하역 시간 안에 끝남 — 접안 연장 없음';
-    if(nxt!=null&&nxt<ext+0.5){ok='no';why+=` · 다음 선박 접안 ${nxt}h 후 — 연장 불가`}else if(nxt==null&&ext>0)why+=' · 다음 접안 예정은 선석운영회의 배정표로 확인';
+    if(nxt!=null&&nxt<ext+0.5){ok='no';why+=` · 다음 선박 접안 ${nxt}h 후 — 연장 불가`}else if(nxt==null&&ext>0){why+=' · 다음 접안 예정 미입력 — 선석운영회의 배정표 확인 전까지 조건부';if(ok=='ok')ok='cond';}
     if(berth.cls=='조건부')why+=' · 위험물 선석: 인접 이격·ESD·운영사 동의·해수청 자체안전관리계획 확인';
     if(berth.owner=='민유')why+=' · 전용부두(제9조) — 전용사용자 동의';
     if(fuel=='MeOH')why+=' · 메탄올: 인화·독성 조건표 적용';
@@ -171,19 +171,21 @@ function run(){
     T.push({n:1,ok,t:'하역 선석 동시작업',why,c,cl:c,ch:c})}
   // 2단 정박지
   const medWait=s.ship.startsWith('소형')?11:25, inWait=dir=='입항'?medWait:0;
-  if(warn)T.push({n:2,ok:'no',t:'정박지 STS',why:`풍랑주의보 이상 발효 — 운영세칙: 정박지 급유 금지 (남은 ${wrem}h) · 정박지 사용 제한은 해상교통관제센터(운영규정 제10조⑤)`,c:null});
+  if(!warn&&!windOK)T.push({n:2,ok:'no',t:'정박지 STS',why:`기상 한계 초과 — ${windWhy} · 정박지는 방파제 밖이라 하역 선석보다 노출이 크다`,c:null});
+  else if(warn)T.push({n:2,ok:'no',t:'정박지 STS',why:`풍랑주의보 이상 발효 — 운영세칙: 정박지 급유 금지 (남은 ${wrem}h) · 정박지 사용 제한은 해상교통관제센터(운영규정 제10조⑤)`,c:null});
   else{const c=dir=='출항'&&berth?s.wait_h*3:0;T.push({n:2,ok:'ok',t:'정박지 STS',why:dir=='출항'&&berth?'특보 없음 · 이안→투묘→급유→양묘 1회 주기(이동·대기 약 3h)가 더 생김':'특보 없음 · 입항 대기 중 — 기다리는 시간에 급유',c,cl:c,ch:c})}
   // 3단 방파제 안 슬롯 — 건화물(가) 슬롯 우선, 액체화학 T/S는 조건부
   const slots=B.berths.filter(b=>b.slot).map(b=>({...b,now:occNow(b.fac)})).sort((a,b)=>a.now-b.now||((b.cls=='가')-(a.cls=='가'))||b.g12-a.g12);
-  const free=slots.find(b=>b.now==0)||slots[0];
+  const gaSlots=slots.filter(b=>b.cls=='가'), free=gaSlots.find(b=>b.now==0)||null;
   const waitH=Math.max(0,(warn?wrem:0)-inWait), waitCost=s.wait_h*waitH;
   if(!warn)T.push({n:3,ok:'skip',t:'방파제 안 계류 슬롯',why:'특보 없음 — 옮길 이유 없음',c:null});
+  else if(!free)T.push({n:3,ok:'no',t:'방파제 안 계류 슬롯',why:`방파제 안 건화물 선석(${gaSlots.length}곳)이 지금 모두 사용 중 — 빈 슬롯 없음(계류시설 착수 판정식의 근거로 기록)`,c:null});
   else if(!windOK)T.push({n:3,ok:'no',t:'방파제 안 계류 슬롯',why:`이동·계류 기상 한계 초과 — ${windWhy}. 예비특보 단계에 미리 옮기고 발효 뒤에는 옮기지 않는다`,c:null});
-  else{const lo=s.move_lo*(dir=='통과'?0.9:1),hi=s.move_hi;let ok=waitCost>hi?'ok':(waitCost>lo?'cond':'no');if(ok!='no'&&free.cls!='가')ok='cond';
-    T.push({n:3,ok,t:'방파제 안 계류 슬롯',why:`${free.fac} (${free.cargo} · 지금 ${free.now?free.now+'척':'빔'} · 2025 점유 ${free.occ}%) · 도선·예선·줄잡이 ${man(lo)}~${man(hi)} vs 대기 ${man(waitCost)}`+(s.ship.startsWith('소형')?'':' · 3만GT↑ 제5항로 통과 시 예선 추가(세칙) 별도')+(dir=='통과'?' · 통과선박 유휴부두 12h 이내 접안·정박료 100% 면제(2008~)':'')+(free.cls!='가'?' · 액체화학 부두: 운영사 동의·안전장비(운영규정 제12조②)':''),c:(lo+hi)/2,cl:lo,ch:hi,slot:free.fac})}
+  else{const lo=s.move_lo*(dir=='통과'?0.9:1),hi=s.move_hi;let ok=waitCost>hi?'ok':(waitCost>lo?'cond':'no');if(ok=='ok'&&(fuel=='NH3'||fuel=='MeOH'))ok='cond';
+    T.push({n:3,ok,t:'방파제 안 계류 슬롯',why:`${free.fac} (${free.cargo} · 지금 ${free.now?free.now+'척':'빔'} · 2025 점유 ${free.occ}%) · 도선·예선·줄잡이 ${man(lo)}~${man(hi)} vs 대기 ${man(waitCost)}`+(s.ship.startsWith('소형')?'':' · 3만GT↑ 제5항로 통과 시 예선 추가(세칙) 별도')+(dir=='통과'?' · 통과선박 유휴부두 12h 이내 접안·정박료 100% 면제(2008~)':'')+(fuel=='NH3'?' · 암모니아: 독성 — 운영사 동의·해수청 자체안전관리계획·주변 하역 중지 확인':'')+(fuel=='MeOH'?' · 메탄올: 인화 — 운영사 동의·안전관리계획 확인':'')+(fuel=='LNG'?' · LNG: 운영사 동의·안전구역 설정':''),c:(lo+hi)/2,cl:lo,ch:hi,slot:free.fac})}
   // 4단 대기
   const t2c=(T[1]&&T[1].c!=null)?T[1].c:0;
-  T.push({n:4,ok:warn?'ok':'skip',t:'대기 후 정박지 급유',why:warn?(inWait?`입항 대기 중앙 ${medWait}h를 빼고 ${waitH}h 추가 대기 × 시간당 ${man(s.wait_h)}`:`특보 해제까지 ${wrem}h 대기 × 시간당 ${man(s.wait_h)}`):'특보 없음 — 대기할 이유 없음',c:warn?waitCost:null,cl:waitCost,ch:waitCost});
+  T.push({n:4,ok:(warn||!windOK)?'ok':'skip',t:'대기 후 정박지 급유',why:(!warn&&!windOK)?`특보는 없지만 ${windWhy} — 바람이 잦아들 때까지 대기(세칙: 기상으로 사고 예상 시 급유 중단)`:warn?(inWait?`입항 대기 중앙 ${medWait}h를 빼고 ${waitH}h 추가 대기 × 시간당 ${man(s.wait_h)}`:`특보 해제까지 ${wrem}h 대기 × 시간당 ${man(s.wait_h)}`):'특보 없음 — 대기할 이유 없음',c:warn?waitCost:null,cl:waitCost,ch:waitCost});
   // 추천: 1→3단 순서로 첫 「가능」, 없으면 첫 「조건부」(단, 조건부가 4단보다 비쌀 때는 4단), 그래도 없으면 4단
   const t4=T[3];const cap=warn?t4.c:Infinity;let best=T.slice(0,3).find(t=>(t.ok=='ok'||t.ok=='cond')&&(t.c==null||t.c<=cap))||t4;
   const alt=best.ok=='cond'?(T.slice(best.n,3).find(t=>(t.ok=='ok'||t.ok=='cond')&&(t.c==null||t.c<=cap))||t4):null;
