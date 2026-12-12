@@ -24,15 +24,16 @@ M['share_anch_out_hi'] = round(M['share_anch_now'] * (AT['출항전'] + AT['사�
 # 특보 중 바람 한계 안 「연속 6h」 비율(부이 22189, 2022~24)
 _W = sorted((_d.datetime.fromisoformat(a), _d.datetime.fromisoformat(b)) for a, b in json.load(open('data_slot/warn_intervals.json')))
 _B = [r for r in json.load(open('data_slot/buoy22189_2224.json')) if r['ws'] is not None]
-_ok = {_d.datetime.strptime(r['t'], '%Y%m%d%H%M'): (r['ws'] <= 10 and (r['gust'] or 0) <= 15 and (r.get('hs') is None or r['hs'] <= 2.5)) for r in _B}   # 파고 2.5m 이하(이동 보수 기준) 추가
+_lim = lambda t: 8 if (t.hour >= 19 or t.hour < 7) else 10   # 야간 8m/s(資料3-1 接舷条件), 주간 10m/s(岸壁係留船 移送条件)
+_ok = {(_t := _d.datetime.strptime(r['t'], '%Y%m%d%H%M')): (r['ws'] <= _lim(_t) and (r['gust'] or 0) <= 15 and (r.get('hs') is None or r['hs'] <= 2.5)) for r in _B}   # 파고 2.5m 이하(이동 보수 기준) 추가
 _ts = sorted(t for t in _ok if any(a <= t < b for a, b in _W))
-_okw = {_d.datetime.strptime(r['t'], '%Y%m%d%H%M'): (r['ws'] <= 10 and (r['gust'] or 0) <= 15) for r in _B}   # 바람만(제 선석 급유 — 파고는 방파제 안이라 제외)
+_okw = {(_t := _d.datetime.strptime(r['t'], '%Y%m%d%H%M')): (r['ws'] <= _lim(_t) and (r['gust'] or 0) <= 15) for r in _B}   # 바람만(제 선석 급유 — 파고는 방파제 안이라 제외)
 def _cont(t, ok=None):
     ok = ok or _ok; e = t + _d.timedelta(hours=6); xs = [u for u in _ts if t <= u <= e]
     return len(xs) >= 6 and all(ok[u] for u in xs) and any(a <= t and e <= b for a, b in _W)
 M['wind_ok_6h_cont'] = round(sum(_cont(t) for t in _ts) / len(_ts), 3)
 M['wind_ok_6h_cont_berth'] = round(sum(_cont(t, _okw) for t in _ts) / len(_ts), 3)
-M['wind_ok_in_warn_nohs'] = M['wind_ok_in_warn']
+M['wind_ok_in_warn_nohs'] = round(sum(_okw[t] for t in _ts) / len(_ts), 3)   # 바람만(야간 8m/s 반영)
 M['wind_ok_in_warn'] = round(sum(_ok[t] for t in _ts) / len(_ts), 3)   # 바람+파고 한계 안 시점 비율
 R = json.load(open('analysis/slot/replay.json'))
 YEARS_DATA = 2.67          # 신청 자료 2022.1~2024.8 (32개월)
@@ -66,7 +67,7 @@ def scen(g):
     g = dict(g)
     g['share_x_free'] = M['share_ga'] * g['p_free'] + (1 - M['share_ga']) * g['q_cond'] * M['p_free_3h_cond'] * (g['p_free'] / M['p_free_3h_ga'])
     b1_n = R['by']['출항'] / YEARS_DATA * g['share_x_free'] * g['share_anch']; b1 = b1_n * g['saved_h'] * hourly_out
-    b2_n = R['warn_by_kind']['출항'] / YEARS_DATA * g['share_x_free'] * g['overlap'] * g['depart'] * g['wind_ok_berth']; b2 = b2_n * g['warn_rem'] * hourly_out
+    b2_n = R['warn_by_kind']['출항'] / YEARS_DATA * g['share_x_free'] * g['overlap'] * g['depart'] * g['wind_ok_berth'] * g['share_anch']; b2 = b2_n * g['warn_rem'] * hourly_out   # share_anch: 특보일에도 원래 선석에서 급유하던 배는 편익 없음
     b3 = R['warn_by_kind']['통과'] / YEARS_DATA * g['overlap'] * g['wind_ok'] * max(0.0, g['warn_rem'] * H['small'] - MOVE['small'][1])
     b4 = g['eco_2030'] * g['eco_block'] * g['wind_ok'] * max(0.0, g['warn_rem'] * mix - mv)
     ramp = lambda t: g['adopt'] * (0.5 if t == 1 else 1.0)
