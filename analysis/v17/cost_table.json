@@ -1,0 +1,162 @@
+{
+ "src": {
+  "pilot": "울산항도선사회 도선요율표(시행 2024.06.15) http://www.ulsanpilot.co.kr/ — 기본료(1,000GT·흘수3.0m 이하), 톤수 1,000GT마다 +10%, 흘수 30cm마다 +10%, 접·이안 +30%, 위험물 +20%, 야간 +50%, 항내사정 No.1 P/S↔Ulsan 1만GT 초과 +35%",
+  "pilotboat": "울산항도선사회 공지 2026-06-16: 도선선료 3해리 초과 1해리당 7,080→7,710원(2026.7.1) / 3해리 이하 기본 77,980원(2026년 도선선료 요율표 첨부, 검색 발췌)",
+  "tug_rule": "울산항 예선운영세칙(울산지방해양수산청 고시 제2024-53호) 별표1 — GT 구간별 총사용마력",
+  "tug_rate": "선진종합 예선 요율표(울산, 외항선 Basic/Hr, 야간·위험물 등 할증 30%) http://www.startug.co.kr/pages/dataroom/rate.php — 게시일 미확인",
+  "dues": "울산항만공사 항만시설사용료 산정기준·감면(최종수정 2026.11.04): 접안료 외항 358원/10톤·12h, 초과 29.9원/10톤·h; 통과선박 접안·정박료 100% 면제; 화물작업 전후 급유 외항선 접안료 70% 감면(황 0.1% 미만 연료, 최초 12h)",
+  "charter": "PCTC 6,500CEU 1년 용선 Q3 2026 평균 $73,300/일(marinereport), 9월 약 $95,000/일(hellenicshippingnews 인용) / MR 탱커 d'Amico 2026 고정분 약 $23,492/일(Baird Maritime) / 소형 케미컬 탱커 용선 제시가 $11,000/일(shipselector 매물 1건 — 약한 근거)",
+  "fx": "원/달러 약 1,320원(2026.12.3~4 보도)"
+ },
+ "assume": {
+  "tug_hours_per_job": "예선 1척당 작업 1시간(최소 과금 단위 미확인)",
+  "linesmen_krw": "줄잡이 1회 요금 미확인 → 0.3~1.0백만원 범위로 민감도",
+  "e_route_base": "E1~E3→울산 도선 구간 기본료는 견적기에만 있어 미확인 → No.1 P/S↔Ulsan 기본료 111,260원으로 대체"
+ },
+ "rows": [
+  {
+   "ship": "소형탱커 7.7천GT(벙커링 신청 중앙값)",
+   "night": false,
+   "linesmen": 600000,
+   "move_total_krw": 5552643,
+   "pilot": 1582095,
+   "pilotboat": 155960,
+   "tug": 3214588,
+   "wait_cost_krw_per_h": 605000,
+   "breakeven_wait_h": 9.18,
+   "berth_ext_6h_krw": 41307
+  },
+  {
+   "ship": "소형탱커 7.7천GT(벙커링 신청 중앙값)",
+   "night": false,
+   "linesmen": 2000000,
+   "move_total_krw": 6952643,
+   "pilot": 1582095,
+   "pilotboat": 155960,
+   "tug": 3214588,
+   "wait_cost_krw_per_h": 605000,
+   "breakeven_wait_h": 11.49,
+   "berth_ext_6h_krw": 41307
+  },
+  {
+   "ship": "소형탱커 7.7천GT(벙커링 신청 중앙값)",
+   "night": true,
+   "linesmen": 600000,
+   "move_total_krw": 6080008,
+   "pilot": 2109460,
+   "pilotboat": 155960,
+   "tug": 3214588,
+   "wait_cost_krw_per_h": 605000,
+   "breakeven_wait_h": 10.05,
+   "berth_ext_6h_krw": 41307
+  },
+  {
+   "ship": "소형탱커 7.7천GT(벙커링 신청 중앙값)",
+   "night": true,
+   "linesmen": 2000000,
+   "move_total_krw": 7480008,
+   "pilot": 2109460,
+   "pilotboat": 155960,
+   "tug": 3214588,
+   "wait_cost_krw_per_h": 605000,
+   "breakeven_wait_h": 12.36,
+   "berth_ext_6h_krw": 41307
+  },
+  {
+   "ship": "MR탱커 3만GT(상위 25%)",
+   "night": false,
+   "linesmen": 600000,
+   "move_total_krw": 8710328,
+   "pilot": 3491520,
+   "pilotboat": 155960,
+   "tug": 4462848,
+   "wait_cost_krw_per_h": 1292060,
+   "breakeven_wait_h": 6.74,
+   "berth_ext_6h_krw": 157633
+  },
+  {
+   "ship": "MR탱커 3만GT(상위 25%)",
+   "night": false,
+   "linesmen": 2000000,
+   "move_total_krw": 10110328,
+   "pilot": 3491520,
+   "pilotboat": 155960,
+   "tug": 4462848,
+   "wait_cost_krw_per_h": 1292060,
+   "breakeven_wait_h": 7.82,
+   "berth_ext_6h_krw": 157633
+  },
+  {
+   "ship": "MR탱커 3만GT(상위 25%)",
+   "night": true,
+   "linesmen": 600000,
+   "move_total_krw": 9874168,
+   "pilot": 4655360,
+   "pilotboat": 155960,
+   "tug": 4462848,
+   "wait_cost_krw_per_h": 1292060,
+   "breakeven_wait_h": 7.64,
+   "berth_ext_6h_krw": 157633
+  },
+  {
+   "ship": "MR탱커 3만GT(상위 25%)",
+   "night": true,
+   "linesmen": 2000000,
+   "move_total_krw": 11274168,
+   "pilot": 4655360,
+   "pilotboat": 155960,
+   "tug": 4462848,
+   "wait_cost_krw_per_h": 1292060,
+   "breakeven_wait_h": 8.73,
+   "berth_ext_6h_krw": 157633
+  },
+  {
+   "ship": "PCTC 6만GT(친환경 연료 수요)",
+   "night": false,
+   "linesmen": 600000,
+   "move_total_krw": 12686331,
+   "pilot": 4302571,
+   "pilotboat": 155960,
+   "tug": 7627800,
+   "wait_cost_krw_per_h": 4031500,
+   "breakeven_wait_h": 3.15,
+   "berth_ext_6h_krw": 322920
+  },
+  {
+   "ship": "PCTC 6만GT(친환경 연료 수요)",
+   "night": false,
+   "linesmen": 2000000,
+   "move_total_krw": 14086331,
+   "pilot": 4302571,
+   "pilotboat": 155960,
+   "tug": 7627800,
+   "wait_cost_krw_per_h": 4031500,
+   "breakeven_wait_h": 3.49,
+   "berth_ext_6h_krw": 322920
+  },
+  {
+   "ship": "PCTC 6만GT(친환경 연료 수요)",
+   "night": true,
+   "linesmen": 600000,
+   "move_total_krw": 16629506,
+   "pilot": 5957406,
+   "pilotboat": 155960,
+   "tug": 9916140,
+   "wait_cost_krw_per_h": 4031500,
+   "breakeven_wait_h": 4.12,
+   "berth_ext_6h_krw": 322920
+  },
+  {
+   "ship": "PCTC 6만GT(친환경 연료 수요)",
+   "night": true,
+   "linesmen": 2000000,
+   "move_total_krw": 18029506,
+   "pilot": 5957406,
+   "pilotboat": 155960,
+   "tug": 9916140,
+   "wait_cost_krw_per_h": 4031500,
+   "breakeven_wait_h": 4.47,
+   "berth_ext_6h_krw": 322920
+  }
+ ]
+}

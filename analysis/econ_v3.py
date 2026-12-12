@@ -21,24 +21,39 @@ M['share_anch_out'] = round(M['share_anch_now'] * AT['출항전'] / OUT_REQ, 3) 
 M['share_anch_out_lo'] = round(M['share_anch_now'] * AT_FULL['closest_candidate_share']['출항전'] / OUT_REQ, 3)   # 가장 가까이 붙은 1척만 인정(보수)
 M['share_anch_out_single'] = round(M['share_anch_now'] * AT_FULL['single_candidate_share']['출항전'] / OUT_REQ, 3)  # 후보가 1척뿐인 투묘만(85회)
 M['share_anch_out_hi'] = round(M['share_anch_now'] * (AT['출항전'] + AT['사이'] * 0.25) / OUT_REQ, 3)   # 선석 사이 정박의 1/4까지 인정(적극)
-# 특보 중 바람 한계 안 「연속 6h」 비율(부이 22189, 2022~24)
+# 특보 중 기상 한계 안 「연속 6h」 비율 (2022~24 특보 구간)
+#  · 이동(정박지→방파제 안): 외해 부이 22189 실측이 기상청 풍랑주의보 발표 기준 미만 — 풍속 14m/s 미만·유의파고 3m 미만 (기상청 특보 발표기준)
+#  · 급유(선석 계류 상태): 접현 조건 야간 8m/s·주간 10m/s(資料3-1) — 바람 측정점은 범위로: 외해 부이 22189(보수) ~ 육상 ASOS 울산(152, 적극), 중앙은 둘의 평균
 _W = sorted((_d.datetime.fromisoformat(a), _d.datetime.fromisoformat(b)) for a, b in json.load(open('data_slot/warn_intervals.json')))
 _B = [r for r in json.load(open('data_slot/buoy22189_2224.json')) if r['ws'] is not None]
 _lim = lambda t: 8 if (t.hour >= 19 or t.hour < 7) else 10   # 야간 8m/s(資料3-1 接舷条件), 주간 10m/s(岸壁係留船 移送条件)
-_ok = {(_t := _d.datetime.strptime(r['t'], '%Y%m%d%H%M')): (r['ws'] <= _lim(_t) and (r['gust'] or 0) <= 15 and (r.get('hs') is None or r['hs'] <= 2.5)) for r in _B}   # 파고 2.5m 이하(이동 보수 기준) 추가
-_ts = sorted(t for t in _ok if any(a <= t < b for a, b in _W))
-_okw = {(_t := _d.datetime.strptime(r['t'], '%Y%m%d%H%M')): (r['ws'] <= _lim(_t) and (r['gust'] or 0) <= 15) for r in _B}   # 바람만(제 선석 급유 — 파고는 방파제 안이라 제외)
-def _cont(t, ok=None):
-    ok = ok or _ok; e = t + _d.timedelta(hours=6); xs = [u for u in _ts if t <= u <= e]
-    return len(xs) >= 6 and all(ok[u] for u in xs) and any(a <= t and e <= b for a, b in _W)
-M['wind_ok_6h_cont'] = round(sum(_cont(t) for t in _ts) / len(_ts), 3)
-M['wind_ok_6h_cont_berth'] = round(sum(_cont(t, _okw) for t in _ts) / len(_ts), 3)
-M['wind_ok_in_warn_nohs'] = round(sum(_okw[t] for t in _ts) / len(_ts), 3)   # 바람만(야간 8m/s 반영)
-M['wind_ok_in_warn'] = round(sum(_ok[t] for t in _ts) / len(_ts), 3)   # 바람+파고 한계 안 시점 비율
+_A = {}
+import glob as _g
+for _f in sorted(_g.glob('data_slot/asos152/*.txt')):
+    for _ln in open(_f, encoding='utf-8', errors='ignore'):
+        if _ln.startswith('#') or len(_ln.split()) < 4: continue
+        _p = _ln.split()
+        try: _ws = float(_p[3])
+        except ValueError: continue
+        if _ws < 0: continue
+        _A[_d.datetime.strptime(_p[0], '%Y%m%d%H%M')] = _ws
+_mv = {(_t := _d.datetime.strptime(r['t'], '%Y%m%d%H%M')): (r['ws'] < 14 and (r.get('hs') is None or r['hs'] < 3.0)) for r in _B}   # 이동 가능(풍랑주의보 기준 미만)
+_bw_b = {(_t := _d.datetime.strptime(r['t'], '%Y%m%d%H%M')): r['ws'] <= _lim(_t) for r in _B}   # 선석 급유 — 부이 바람
+_bw_a = {t: ws <= _lim(t) for t, ws in _A.items()}                                                 # 선석 급유 — ASOS 울산 바람
+_ts = sorted(t for t in _mv if any(a <= t < b for a, b in _W) and t in _A)
+def _cont(t, *oks):
+    e = t + _d.timedelta(hours=6); xs = [u for u in _ts if t <= u <= e]
+    return len(xs) >= 6 and all(all(ok.get(u, False) for ok in oks) for u in xs) and any(a <= t and e <= b for a, b in _W)
+M['asos152_hours_in_warn'] = len(_ts)
+M['wind_ok_berth_buoy'] = round(sum(_cont(t, _bw_b) for t in _ts) / len(_ts), 3)
+M['wind_ok_berth_asos'] = round(sum(_cont(t, _bw_a) for t in _ts) / len(_ts), 3)
+M['wind_ok_move_buoy'] = round(sum(_cont(t, _mv, _bw_b) for t in _ts) / len(_ts), 3)   # 이동(부이) + 급유(부이)
+M['wind_ok_move_asos'] = round(sum(_cont(t, _mv, _bw_a) for t in _ts) / len(_ts), 3)   # 이동(부이) + 급유(ASOS)
+M['move_only_ok'] = round(sum(_cont(t, _mv) for t in _ts) / len(_ts), 3)              # 이동 조건만
 R = json.load(open('analysis/slot/replay.json'))
 YEARS_DATA = 2.67          # 신청 자료 2022.1~2024.8 (32개월)
 H = dict(small=0.605, mr=1.292, pctc=4.032)   # 백만원/h (cost_table)
-MOVE = dict(small=(5.55, 7.48), mr=(8.71, 11.27), pctc=(10.14, 14.72))   # cost_table v3(남신항 도선 구간)
+MOVE = dict(small=(5.55, 7.48), mr=(8.71, 11.27), pctc=(12.69, 18.03))   # cost_table v4(남신항 도선 구간 + 3만GT↑ 예선 1척 추가, 운영세칙 제38조의2)
 hourly_out = 0.81          # 출항 신청 GT 분포 가중 평균 시간당 선비(replay.hourly 평균, 백만원/h)
 S = {  # 보수 / 중앙 / 적극
     'share_pub': (M['share_ga'], M['share_ga'], M['share_ga']),                 # 가 선석 체류 비중(실측 24.1%)
@@ -49,8 +64,8 @@ S = {  # 보수 / 중앙 / 적극
     'saved_h': (2.0, 3.0, 3.0),                     # 정박지 이동·투묘·양묘·대기 — 급유 3h는 제외
     'overlap': (M['overlap_ge6'] * 0.85, M['overlap_ge6'], M['overlap_ge6']),
     'depart': (0.54, 0.65, 0.75),                   # 특보 중 실제 출항 비율(심사위원 산정 범위)
-    'wind_ok_berth': (M['wind_ok_6h_cont_berth'], round((M['wind_ok_6h_cont_berth'] + M['wind_ok_in_warn_nohs']) / 2, 3), M['wind_ok_in_warn_nohs']),   # ①단(제 선석) — 바람만
-    'wind_ok': (M['wind_ok_6h_cont'], round((M['wind_ok_6h_cont'] + M['wind_ok_in_warn']) / 2, 3), M['wind_ok_in_warn']),  # 연속 6h 창 ~ 시점 비율  # 부이(외해, 보수적)·연안격자 0.55
+    'wind_ok_berth': (M['wind_ok_berth_buoy'], round((M['wind_ok_berth_buoy'] + M['wind_ok_berth_asos']) / 2, 3), M['wind_ok_berth_asos']),   # ①단(제 선석): 부이~ASOS 범위
+    'wind_ok': (M['wind_ok_move_buoy'], round((M['wind_ok_move_buoy'] + M['wind_ok_move_asos']) / 2, 3), M['wind_ok_move_asos']),  # ③단: 이동(풍랑주의보 기준 미만)+선석 급유 바람
     'warn_rem': (8.0, 15.0, 23.0),
     'eco_2030': (15, 30, 60),                       # 2030 친환경 급유 건/년 (2026.1~10 실적 8건 → 연 약 10건)
     'eco_block': (0.087, 0.087, 0.087),             # 특보 시간 비중 760h/8760h(2025)
@@ -135,7 +150,7 @@ for rq in REQ:
     k = (rq['입항구분명'], band(int(rq['총톤수'] or 0))); cnt[k] = cnt.get(k, 0) + 1
 sbu = out['self_berth_unavail']['중앙']
 scale = M['overlap_ge6'] / YEARS_DATA * (len(REQ) / R['warn_ge6h'])
-wo = M['wind_ok_in_warn']
+wo = S['wind_ok'][1]
 # 입항선은 아직 자기 선석이 없어 「자기 선석 불가」 계수 1.0, 출항·통과는 실측 계수
 dem = {f'{k[0]}|{k[1]}': round(v * scale * (1.0 if k[0] == '입항' else sbu) * wo, 1) for k, v in cnt.items()}
 G = M['slot_gaps_by_fac_2025']

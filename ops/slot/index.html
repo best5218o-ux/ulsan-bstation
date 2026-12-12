@@ -114,7 +114,7 @@ footer{max-width:1180px;margin:10px auto 30px;padding:0 16px;color:var(--sub);fo
       </div>
       <div class="row">
         <div><label>풍속(m/s) <span class="muted">기본=외해 부이</span></label><input id="ws" type="number" min="0" step="0.5" value="6"></div>
-        <div><label>돌풍(m/s)</label><input id="gust" type="number" min="0" step="0.5" value="9"></div>
+        <div><label>순간풍속(m/s)</label><input id="gust" type="number" min="0" step="0.5" value="9"></div>
         <div><label>외해 파고(m)</label><input id="hs" type="number" min="0" step="0.1" value="1.0"></div>
         <div><label>다음 접안(h 후)</label><input id="nxt" type="number" min="0" step="0.5" placeholder="모름"></div>
       </div>
@@ -216,7 +216,7 @@ function run(){
   const ws=+$('#ws').value,gu=+$('#gust').value,hs=+$('#hs').value,laden=$('#laden').value=='적재',dg=$('#dg').checked,night=$('#night').checked,nxt=$('#nxt').value===''?null:+$('#nxt').value;
   const pre=$('#pre').checked&&wrem>0, pret=$('#pret').value===''?0:+$('#pret').value, lvl=$('#wlv').value, act=wrem>0&&!pre, alarm=act&&lvl=='경보';
   const lng0=fuel=='LNG', warn=wrem>0, eco=fuel!='oil', berth=B.berths.find(b=>nm(b.fac)==nm(loc)), wlim=night?8:10;
-  const windOK=ws<=wlim&&gu<=15, windWhy=`현장 풍속 ${ws}m/s·돌풍 ${gu}m/s (한계 ${wlim}·15m/s, ${night?'야간':'주간'})`;
+  const windOK=ws<=wlim&&gu<20, windWhy=`현장 풍속 ${ws}m/s·순간풍속 ${gu}m/s (한계: 풍속 ${wlim}m/s — 日 国交省 LNG 벙커링 資料3-1 ${night?'접현 조건 야간':'계류선 이송 조건 주간'} · 순간풍속 20m/s 미만 — 기상청 강풍주의보 기준)`;
   const T=[];
   // 1단 하역 선석
   if(dir=='통과'||!berth){T.push({n:1,ok:'no',t:'하역 선석 동시작업',why:dir=='통과'?'하역이 없는 통과선박':'지금 정박지에 있음 — 하역 선석이 없음',c:null})}
@@ -255,7 +255,7 @@ function run(){
   else if(alarm)T.push({n:3,ok:'no',t:'방파제 안 계류 슬롯',why:'풍랑경보·태풍 발효 — 운영규정 별표1: 정박선 외항대기 시행(선박대피협의회 결정) · 이동·급유를 배정하지 않는다',c:null});
   else if(!fitGa.length&&!fitCond.length)T.push({n:3,ok:'no',t:'방파제 안 계류 슬롯',why:nh3?'암모니아: 방파제 안 STS는 선례·위험성 평가 없음 — 시범 대상 아님(위험성 평가 후 T/S부터 검토)':lng?`LNG 방파제 안 STS 선례는 신항 북방파제 T/S부두뿐(2026.8.8 850t) — 이 선박 제원에 맞지 않음(${slots.filter(b=>/북방파제/.test(b.fac)).map(b=>b.bad.join('·')).slice(0,1).join('')})`:`선박 제원에 맞는 슬롯 없음 — ${slots.filter(b=>b.cls=='가').map(b=>b.fac+'('+b.bad.join('·')+')').slice(0,2).join(', ')} 등(붙임3-1 제원, 흘수 여유 10%)`,c:null});
   else if(!free)T.push({n:3,ok:'no',t:'방파제 안 계류 슬롯',why:`제원이 맞는 방파제 안 선석 ${fitGa.length+fitCond.length}곳이 지금 모두 사용 중 — 빈 슬롯 없음(계류시설 착수 판정에 1건으로 기록)`+(dg?' · 위험물 적재 선박이라 건화물 선석(가)은 후보에서 뺌':''),c:null});
-  else if(hs>2.5)T.push({n:3,ok:'no',t:'방파제 안 계류 슬롯',why:`외해 유의파고 ${hs}m > 2.5m — 도선사 승하선·예선 작업 여건이 나빠 이동을 배정하지 않는다(B-SLOT 보수 기준, 시범에서 도선사회·관제센터 기준으로 맞춤) · 계류시설 착수 판정에 「파고 한계 밖」 1건으로 기록`,c:null});
+  else if(hs>=3)T.push({n:3,ok:'no',t:'방파제 안 계류 슬롯',why:`외해 유의파고 ${hs}m ≥ 3m — 기상청 풍랑주의보 발표 기준(유의파고 3m)에 닿아 정박지→방파제 안 이동을 배정하지 않는다(도선사 승하선 한계는 공표 기준이 없어 시범에서 도선사회·관제센터 기준으로 바꿔 넣음) · 계류시설 착수 판정에 「파고 한계 밖」 1건으로 기록`,c:null});
   else if(!windOK)T.push({n:3,ok:'no',t:'방파제 안 계류 슬롯',why:`이동·계류 기상 한계 초과 — ${windWhy}. 특보 중 이동은 바람 한계 안에서 VTS가 허가할 때만 — 가장 좋은 때는 예비특보 단계(계류시설 착수 판정에 「바람 한계 밖」 1건으로 기록)`,c:null});
   else{const fee=dir=='통과'?0:gtOf(s)*35.8,lo=s.move_lo*(dir=='통과'?0.9:1)+fee,hi=s.move_hi+fee;let ok=waitCost>hi?'ok':(waitCost>lo?'cond':'no');if(ok=='ok'&&(fuel=='NH3'||fuel=='MeOH'||free.cls=='조건부'||/컨테이너/.test(free.fac)||free.st||overDwt(s,free)))ok='cond';if(lng&&!warn)ok='cond';if(pre&&pret<2&&ok=='ok')ok='cond';if(lng&&ok=='ok')ok='cond';if(lng&&act&&ok!='no')ok='appr';if(ok!='no'&&fuel=='MeOH'&&!/남방파제/.test(free.fac))ok='appr';
     const reg=(act?' · 운영규정 별표1: 주의보 때 정박선은 외항대기 권고 — 3단은 VTS(제10조⑤)가 함께 고르는 대안 선택지':'')+(pre?` · 예비특보 단계 이동 — 발효(${pret}h 후) 전 계류 완료`:'')+(fee?` · 접안료 ${man(fee)}(12h, 외항 10톤당 358원) 포함`:'');
@@ -394,7 +394,7 @@ function updateMap(){if(!MREADY||!LAST)return;const R=LAST;MK.forEach(m=>m.remov
  const bb=new maplibregl.LngLatBounds(cur.p,cur.p);bb.extend(tg.p);
  MAP.fitBounds(bb,{padding:{top:140,bottom:150,left:120,right:300},maxZoom:14.2,pitch:58,bearing:-22,duration:1800});
  const w=R.pre?`<span class="pill p-warn">예비특보 · 발효까지 ${R.pret}h</span>`:R.warn?`<span class="pill p-no">${R.alarm?'경보':'주의보'} 중 · 남은 ${R.wrem}h</span>`:'<span class="pill p-ok">특보 없음</span>';
- $('#hud').innerHTML=`<div class="muted" style="color:#a9c3d8">이 신청의 배정</div><b>${lab}</b><div>${b.t}</div><div style="margin:4px 0">${tg.name}</div>${w}<div class="muted" style="color:#a9c3d8;margin-top:6px">판정 풍속 ${R.ws}m/s · 돌풍 ${R.gu}m/s(입력값)<br>선박 ${R.s.loa}m · 흘수 ${R.s.draft}m · ${fmt(R.s.dwt)}DWT</div>`}
+ $('#hud').innerHTML=`<div class="muted" style="color:#a9c3d8">이 신청의 배정</div><b>${lab}</b><div>${b.t}</div><div style="margin:4px 0">${tg.name}</div>${w}<div class="muted" style="color:#a9c3d8;margin-top:6px">판정 풍속 ${R.ws}m/s · 순간풍속 ${R.gu}m/s(입력값)<br>선박 ${R.s.loa}m · 흘수 ${R.s.draft}m · ${fmt(R.s.dwt)}DWT</div>`}
 </script>
 </body>
 </html>
