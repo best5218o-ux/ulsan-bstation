@@ -7,9 +7,9 @@
 <meta name="robots" content="noindex">
 <meta name="description" content="위성사진 지형 위에서 실제 파고·바람·배 위치로 울산항의 지난 2년, 지금, 앞으로 7일을 돌려 보는 3D 시뮬레이터">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
 <style>
-:root{color-scheme:dark;--ink:#eef6f5;--sub:#a9c3c7;--pan:#04202ad9;--line:#ffffff24;--sig:#ffc21f;--a:#2bb6c1;--b:#4b93ea;--c:#35b07e;--x:#e2574a;--disp:"Black Han Sans","IBM Plex Sans KR","Malgun Gothic",sans-serif}
+:root{color-scheme:dark;--ink:#eef6f5;--sub:#a9c3c7;--pan:#04202ad9;--line:#ffffff24;--sig:#ffc21f;--a:#2bb6c1;--b:#4b93ea;--c:#35b07e;--x:#e2574a;--disp:"IBM Plex Sans KR","Malgun Gothic",sans-serif}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 html,body{height:100%;margin:0}body{background:#04161d;color:var(--ink);font:15px/1.5 "IBM Plex Sans KR","Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:break-word;overflow:hidden}
 button,input,select{font:inherit;color:inherit}button{cursor:pointer}:focus-visible{outline:3px solid var(--sig);outline-offset:2px}
@@ -19,16 +19,16 @@ h1,h2,p,dl,dd{margin:0}
 .pan{background:var(--pan);backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px)}
 #side{position:absolute;left:16px;top:16px;width:286px;pointer-events:none;border-radius:6px;overflow:hidden}
 #side>*{pointer-events:auto}
-.hd{padding:13px 16px 11px}h1{font:400 18px/1.2 var(--disp);color:var(--sub)}
-#clk{font:400 33px/1.06 var(--disp);margin-top:7px;font-variant-numeric:tabular-nums;letter-spacing:.2px}#day{font-size:15px;color:var(--ink);margin-top:1px;font-weight:500}
+.hd{padding:13px 16px 11px}h1{font:600 18px/1.2 var(--disp);color:var(--sub)}
+#clk{font:600 33px/1.06 var(--disp);margin-top:7px;font-variant-numeric:tabular-nums;letter-spacing:.2px}#day{font-size:15px;color:var(--ink);margin-top:1px;font-weight:500}
 #warn{display:inline-block;margin-top:8px;padding:2px 10px;border-radius:3px;font-weight:600;font-size:14px;background:#ffffff1a}#warn.w1{background:#6b5a1b}#warn.w2{background:#b0641a}#warn.w3{background:#b3261e}
-.ver{padding:11px 16px 13px;border-top:1px solid var(--line);background:var(--vc,#0d5560)}.ver span{font-size:13px;font-weight:500;opacity:.92}.ver strong{display:block;font:400 25px/1.15 var(--disp);margin:2px 0 3px}.ver p{font-size:14px;line-height:1.42}
+.ver{padding:11px 16px 13px;border-top:1px solid var(--line);background:var(--vc,#0d5560)}.ver span{font-size:13px;font-weight:500;opacity:.92}.ver strong{display:block;font:600 25px/1.15 var(--disp);margin:2px 0 3px}.ver p{font-size:14px;line-height:1.42}
 .seg{display:flex;gap:0;margin-top:9px;border:1px solid #ffffff55;border-radius:4px;overflow:hidden}.seg button{flex:1;border:0;background:transparent;padding:6px 4px;font-size:13px;font-weight:600;min-height:34px}.seg button[aria-pressed=true]{background:#fff;color:#0a2832}
 dl{display:grid;grid-template-columns:1fr auto;padding:9px 16px 12px;gap:2px 10px;border-top:1px solid var(--line);font-size:14px}dt{color:var(--sub)}dd{font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
 #cams{position:absolute;right:16px;top:16px;display:flex;flex-direction:column;gap:6px;width:164px}
 #cams button,#tog button{border:0;border-radius:4px;padding:8px 12px;text-align:left;font-weight:500;font-size:14px;min-height:38px;color:var(--ink)}#cams button[aria-pressed=true]{background:#fff;color:#0a2832;font-weight:600}
 #tog{position:absolute;right:16px;bottom:14px;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}#tog button{text-align:center;opacity:.85}#tog button[aria-pressed=true]{opacity:1;box-shadow:inset 0 0 0 1.5px #ffffffb0}
-#card{position:absolute;right:196px;top:16px;width:270px;border-radius:6px;padding:12px 16px 13px}#card h2{font:400 21px/1.2 var(--disp);padding-right:26px}#card p{font-size:14px;color:var(--sub)}#card .act{display:flex;gap:6px;margin-top:10px}#card .act button{flex:1;border:0;border-radius:4px;background:#fff;color:#0a2832;font-weight:600;padding:7px 4px;min-height:38px;font-size:14px}#card .x{position:absolute;right:8px;top:8px;width:32px;height:32px;border:0;background:transparent;font-size:19px}
+#card{position:absolute;right:196px;top:16px;width:270px;border-radius:6px;padding:12px 16px 13px}#card h2{font:600 21px/1.2 var(--disp);padding-right:26px}#card p{font-size:14px;color:var(--sub)}#card .act{display:flex;gap:6px;margin-top:10px}#card .act button{flex:1;border:0;border-radius:4px;background:#fff;color:#0a2832;font-weight:600;padding:7px 4px;min-height:38px;font-size:14px}#card .x{position:absolute;right:8px;top:8px;width:32px;height:32px;border:0;background:transparent;font-size:19px}
 #card dl{padding:7px 0 0;border:0}
 .lab{position:absolute;left:0;top:0;white-space:nowrap;pointer-events:none;font-size:13px;font-weight:600;text-shadow:0 1px 3px #000c,0 0 8px #0009;will-change:transform}.lab.pl{font-size:14px;padding:2px 9px;border-radius:3px;background:#04202ac9;text-shadow:none}.lab.pl i{font-style:normal;font-weight:700;color:var(--sig);margin-left:6px}
 #dock{padding:10px 16px max(12px,env(safe-area-inset-bottom));background:#04202a;border-top:1px solid #ffffff1f;position:relative;z-index:2}
@@ -37,8 +37,9 @@ dl{display:grid;grid-template-columns:1fr auto;padding:9px 16px 12px;gap:2px 10p
 .lb{font-size:14px;color:var(--sub);margin-right:-4px}.sc{border:1px solid #3f6a76;border-radius:4px;background:transparent;padding:6px 12px;min-height:38px;font-size:14px}.sc:hover{background:#0d3a47}
 #tl{display:block;width:100%;height:78px;margin-top:9px;cursor:ew-resize;touch-action:none;border-radius:3px}
 #cap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--sub);margin-top:6px}#cap button{border:0;background:none;color:var(--ink);text-decoration:underline;text-underline-offset:3px;padding:2px 0;font-size:13px}
-#load{position:absolute;inset:0;display:grid;place-content:center;gap:12px;background:#04161d;z-index:5;text-align:center;transition:opacity .7s;font-size:16px}#load b{font:400 34px/1.1 var(--disp)}#load.off{opacity:0;pointer-events:none}#bar{width:min(320px,70vw);height:5px;background:#ffffff22;border-radius:3px;overflow:hidden;margin:auto}#bar i{display:block;height:100%;width:0;background:var(--sig);transition:width .3s}
-dialog{border:0;border-radius:8px;background:#f6faf9;color:#0b2630;max-width:660px;width:calc(100% - 32px);padding:22px 26px 24px;font-size:15px;color-scheme:light}dialog::backdrop{background:#02101699}dialog h2{font:400 25px/1.2 var(--disp);margin-bottom:12px}dialog table{border-collapse:collapse;width:100%}dialog td{padding:8px 0;border-top:1px solid #cfdcda;vertical-align:top}dialog td:first-child{font-weight:600;white-space:nowrap;padding-right:18px}dialog .cl{margin-top:16px;border:0;border-radius:4px;background:#0a2832;color:#fff;padding:9px 20px;font-weight:600}dialog p{margin-top:12px}
+#go{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);z-index:3;border:0;border-radius:6px;background:var(--sig);color:#0a2832;font-weight:700;font-size:18px;padding:15px 26px;min-height:56px;box-shadow:0 6px 26px #0008}
+#load{position:absolute;inset:0;display:grid;place-content:center;gap:12px;background:#04161d;z-index:5;text-align:center;transition:opacity .7s;font-size:16px}#load b{font:600 34px/1.1 var(--disp)}#load.off{opacity:0;pointer-events:none}#bar{width:min(320px,70vw);height:5px;background:#ffffff22;border-radius:3px;overflow:hidden;margin:auto}#bar i{display:block;height:100%;width:0;background:var(--sig);transition:width .3s}
+dialog{border:0;border-radius:8px;background:#f6faf9;color:#0b2630;max-width:660px;width:calc(100% - 32px);padding:22px 26px 24px;font-size:15px;color-scheme:light}dialog::backdrop{background:#02101699}dialog h2{font:600 25px/1.2 var(--disp);margin-bottom:12px}dialog table{border-collapse:collapse;width:100%}dialog td{padding:8px 0;border-top:1px solid #cfdcda;vertical-align:top}dialog td:first-child{font-weight:600;white-space:nowrap;padding-right:18px}dialog .cl{margin-top:16px;border:0;border-radius:4px;background:#0a2832;color:#fff;padding:9px 20px;font-weight:600}dialog p{margin-top:12px}
 @media(max-width:1080px){#cams{width:auto;flex-direction:row;flex-wrap:nowrap;overflow-x:auto;left:318px;right:0;padding-right:12px}#cams button{white-space:nowrap}#card{right:16px;top:66px}}
 @media(max-width:760px){body{overflow:auto}#app{position:static;display:block}#view{height:56svh;min-height:340px}#side{position:static;width:auto;border-radius:0;background:#04202a}.hd{display:grid;grid-template-columns:1fr auto;align-items:end}h1{grid-column:1/-1}#warn{grid-row:2/4;grid-column:2;align-self:center;margin:0}#clk{font-size:29px}#cams{left:0;right:0;top:auto;bottom:0;padding:8px 10px}#cams button{min-height:42px;flex:none;white-space:nowrap}#card dl,.lb{display:none}#mini{display:block}#scs{margin:10px 0 8px}#tog{top:10px;bottom:auto;right:10px}#card{left:10px;right:10px;top:80px;width:auto}#dock{border:0}.grp,.row{max-width:100%}.grp{overflow-x:auto}.grp button,.sc,#play{min-height:44px;white-space:nowrap}#scs{display:flex;gap:8px;overflow-x:auto;max-width:100%}.sc{flex:none}}
 @media(min-width:761px){#scs{position:absolute;left:318px;bottom:14px;display:flex;flex-wrap:wrap;gap:6px;max-width:calc(100% - 540px)}#scs .sc{background:#04202ac9;border-color:#ffffff30}}
@@ -56,6 +57,7 @@ dialog{border:0;border-radius:8px;background:#f6faf9;color:#0b2630;max-width:660
   <div id="card" class="pan" hidden></div>
   <div id="scs" role="group" aria-label="장면"></div>
   <div id="tog" role="group" aria-label="표시"><button class="pan" id="tN" aria-pressed="false">배 이름</button><button class="pan" id="tB" aria-pressed="true">급유 자리</button></div>
+  <button id="go" type="button" hidden>재생을 눌러 배와 바다 움직이기</button>
   <div id="load"><b>울산항 4D 시뮬레이터</b><span id="lm">위성사진과 배 위치 기록을 불러옵니다</span><div id="bar"><i></i></div></div>
  </div>
  <div id="dock">
