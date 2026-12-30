@@ -1,0 +1,41 @@
+name: 풍랑 예비 수집(2027년 1월)
+
+on:
+  schedule:
+    - cron: '41 */2 * * *'
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: 수집 시간(분)
+        default: '170'
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: storm-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - id: due
+        run: |
+          if [ "$(date -u +%Y%m%d%H)" -lt 2027010503 ]; then echo "go=1" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.due.outputs.go == '1'
+        uses: actions/checkout@v4
+      - if: steps.due.outputs.go == '1'
+        run: pip install -q requests && python3 pipeline/storm_watch.py ${{ inputs.minutes || '170' }}
+      - if: always() && steps.due.outputs.go == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: watch-${{ github.run_id }}
+          path: watch
+          retention-days: 30
+      - if: always() && steps.due.outputs.go == '1' && github.event.inputs.minutes != '4'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run storm.yml -R ${{ github.repository }}
